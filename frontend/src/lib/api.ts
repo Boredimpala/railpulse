@@ -1,16 +1,22 @@
 import { Capacitor } from "@capacitor/core";
 import {
+  directFetchClassAvailability,
   directFetchLiveTrain,
+  directFetchPreChartAvailability,
   directFetchSeatChart,
   directFetchStationHistory,
+  directFetchTrainsBetween,
   directSearchTrains,
   loadLiveFromStorage,
 } from "./directRailClient";
 import type {
+  ClassAvailabilityResponse,
   LiveTrainResponse,
+  PreChartTrainAvailability,
   SearchResponse,
   SeatChartResponse,
   StationHistoryResponse,
+  TrainsBetweenItem,
 } from "./types";
 
 export const API_BASE_URL = (
@@ -154,4 +160,66 @@ export function fetchSeatChart(
     `/api/trains/${encodeURIComponent(trainNo)}/seats?${params.toString()}`,
     signal
   );
+}
+
+export async function fetchClassAvailability(
+  trainNo: string,
+  date: string,
+  signal?: AbortSignal
+): Promise<ClassAvailabilityResponse> {
+  if (isNativeApp()) {
+    return directFetchClassAvailability(trainNo, date);
+  }
+  // Web fallback: derive class vacancy from /seats endpoint (best-effort)
+  const chart = await fetchSeatChart(trainNo, date, null, signal);
+  if (!chart.chart_ready) {
+    return {
+      train_no: trainNo,
+      run_date: date,
+      chart_ready: false,
+      chart_date: null,
+      classes: [],
+      total_vacant: null,
+    };
+  }
+  const byClass = new Map<string, number>();
+  for (const c of chart.coaches || []) {
+    if (c.vacant_berths !== null) {
+      byClass.set(c.class_code, (byClass.get(c.class_code) || 0) + c.vacant_berths);
+    }
+  }
+  const classes = Array.from(byClass.entries()).map(([class_code, vacant]) => ({
+    class_code,
+    vacant,
+  }));
+  const total = classes.length > 0 ? classes.reduce((s, c) => s + c.vacant, 0) : null;
+  return {
+    train_no: trainNo,
+    run_date: date,
+    chart_ready: true,
+    chart_date: chart.chart_date ?? chart.train_start_date ?? date,
+    classes,
+    total_vacant: total,
+  };
+}
+
+export function fetchTrainsBetweenLive(
+  fromCode: string,
+  toCode: string
+): Promise<TrainsBetweenItem[]> {
+  if (isNativeApp()) {
+    return directFetchTrainsBetween(fromCode, toCode);
+  }
+  return Promise.reject(new Error("Direct NTES Trains Between Stations is native-only."));
+}
+
+export function fetchPreChartAvailability(
+  fromCode: string,
+  toCode: string,
+  isoDate: string
+): Promise<Record<string, PreChartTrainAvailability>> {
+  if (isNativeApp()) {
+    return directFetchPreChartAvailability(fromCode, toCode, isoDate);
+  }
+  return Promise.reject(new Error("Direct pre-chart availability is native-only."));
 }

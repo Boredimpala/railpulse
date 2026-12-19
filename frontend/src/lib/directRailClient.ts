@@ -4,14 +4,20 @@ import bundledTrainsRaw from "@/data/trains.json";
 import type {
   BerthInfo,
   BerthSegment,
+  ClassAvailabilityResponse,
+  ClassVacancy,
   CoachInfo,
   LiveStation,
   LiveTrainResponse,
+  PreChartClassEntry,
+  PreChartStatusKind,
+  PreChartTrainAvailability,
   SearchResponse,
   SeatChartResponse,
   StationArrivalRecord,
   StationHistoryResponse,
   TrainSearchResult,
+  TrainsBetweenItem,
 } from "./types";
 import { getIstDateOffset } from "./utils";
 
@@ -89,7 +95,100 @@ interface TrainMeta {
 
 const liveMemCache = new Map<string, { expiresAt: number; data: LiveTrainResponse }>();
 const chartMemCache = new Map<string, { expiresAt: number; data: SeatChartResponse }>();
+const classAvailMemCache = new Map<string, { expiresAt: number; data: ClassAvailabilityResponse }>();
+const btwMemCache = new Map<string, { expiresAt: number; data: TrainsBetweenItem[] }>();
+const preChartMemCache = new Map<
+  string,
+  { expiresAt: number; data: Record<string, PreChartTrainAvailability> }
+>();
 const metaMemCache = new Map<string, TrainMeta>();
+
+const CLASS_ORDER = ["1A", "2A", "3A", "3E", "SL", "CC", "EC", "EA", "2S"];
+const RESERVED_CLASSES = new Set(["1A", "2A", "3A", "3E", "SL", "CC", "EC", "EA", "2S", "FC"]);
+const UNRESERVED_TYPES = new Set(["MEMU", "DEMU", "PAS", "SUB", "EMU", "LOCAL"]);
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+function formatTravelDuration(raw: string | null): string {
+  const s = cleanStr(raw);
+  if (!s) return "";
+  const m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return s;
+  const h = parseInt(m[1], 10);
+  const mins = parseInt(m[2], 10);
+  if (h === 0) return `${mins}m`;
+  if (mins === 0) return `${h}h`;
+  return `${h}h ${mins}m`;
+}
+
+function isoToDdMmYyyy(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-");
+  return `${d}-${m}-${y}`;
+}
+
+export function doesTrainRunOnDate(dayOfRun: string, isoDate: string): boolean {
+  const raw = (dayOfRun || "").trim().toLowerCase();
+  if (!raw || raw.includes("daily")) return true;
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return true;
+  const dow = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return raw.includes(dow);
+}
+
+function detectUnreserved(
+  trainType: string,
+  trainName: string,
+  classesRaw: string
+): boolean {
+  const parsedClasses = (classesRaw || "")
+    .split(",")
+    .map((c) => c.trim().toUpperCase())
+    .filter(Boolean);
+  const hasReserved = parsedClasses.some((c) => RESERVED_CLASSES.has(c));
+  if (hasReserved) return false;
+  const t = (trainType || "").toUpperCase();
+  const n = (trainName || "").toUpperCase();
+  if (UNRESERVED_TYPES.has(t)) return true;
+  if (
+    n.includes("MEMU") ||
+    n.includes("DEMU") ||
+    n.includes("PASSENGER") ||
+    n.includes("LOCAL")
+  ) {
+    return true;
+  }
+  return parsedClasses.length > 0 && parsedClasses.every((c) => c === "GEN" || c === "PWD");
+}
+
+function parseConfirmTktStatus(
+  displayRaw: string | null,
+  availRaw: string | null
+): { kind: PreChartStatusKind; display: string; vacantCount?: number } {
+  const disp = (displayRaw || "").trim();
+  const raw = (availRaw || "").trim();
+  const combined = `${disp} ${raw}`.toUpperCase();
+
+  if (/\bAVL\b|\bAVAILABLE\b/.test(combined)) {
+    const numMatch = (disp || raw).match(/(\d+)/);
+    const cnt = numMatch ? parseInt(numMatch[1], 10) : 1;
+    return { kind: "avl", display: `AVL ${cnt}`, vacantCount: cnt };
+  }
+  if (/\bRAC\b/.test(combined)) {
+    const numMatch = (disp || raw).match(/(\d+)/);
+    return { kind: "rac", display: numMatch ? `RAC ${numMatch[1]}` : "RAC" };
+  }
+  if (/\bWL\b|WAITLIST/.test(combined)) {
+    const numMatch = disp.match(/(\d+)/) || raw.match(/WL\s*(\d+)/i);
+    return { kind: "wl", display: numMatch ? `WL ${numMatch[1]}` : "WL" };
+  }
+  if (
+    combined.includes("REGRET") ||
+    combined.includes("NOT AVAILABLE") ||
+    combined.includes("DEPARTED")
+  ) {
+    return { kind: "regret", display: combined.includes("REGRET") ? "REGRET" : "N/A" };
+  }
+  return { kind: "unknown", display: disp || "—" };
+}
 
 const bundledTrains: TrainSearchResult[] = (bundledTrainsRaw as TrainSearchResult[]).map((t) => ({
   train_no: String(t.train_no).trim(),
@@ -1142,4 +1241,309 @@ export async function directFetchSeatChart(
 
   chartMemCache.set(cacheKey, { expiresAt: Date.now() + CHART_MEM_TTL_MS, data: result });
   return result;
+}
+
+/**
+ * Fetch verified vacant berth/seat counts grouped strictly by CLASS
+ * (SL, 3A, 3E, 2A, 1A, CC, EC, 2S) — never by coach.
+ */
+export async function directFetchClassAvailability(
+  trainNo: string,
+  runDate: string,
+  boardingStation?: string | null
+): Promise<ClassAvailabilityResponse> {
+  const key = `${trainNo}:${runDate}`;
+  const mem = classAvailMemCache.get(key);
+  if (mem && Date.now() < mem.expiresAt) {
+    return mem.data;
+  }
+
+  const meta = await fetchTrainMeta(trainNo, runDate);
+  const boarding = (boardingStation || meta.originCode || "").toUpperCase();
+  if (!boarding) {
+    return {
+      train_no: trainNo,
+      run_date: runDate,
+      chart_ready: false,
+      chart_date: null,
+      classes: [],
+      total_vacant: null,
+    };
+  }
+
+  const todayIst = getIstDateOffset(0);
+  let matchedDate = runDate;
+  let comp = await irctcPost(
+    "/online-charts/api/trainComposition",
+    { trainNo, jDate: runDate, boardingStation: boarding },
+    0
+  );
+  let errMsg = cleanStr(comp.error);
+
+  if (
+    !compHasChart(comp) &&
+    runDate === todayIst &&
+    meta.isMultiday &&
+    (!errMsg || isChartNotPreparedError(errMsg))
+  ) {
+    const yesterdayIst = getIstDateOffset(-1);
+    const runningYesterday = await isInstanceRunning(trainNo, yesterdayIst);
+    if (runningYesterday !== false) {
+      const retry = await irctcPost(
+        "/online-charts/api/trainComposition",
+        { trainNo, jDate: yesterdayIst, boardingStation: boarding },
+        0
+      );
+      if (compHasChart(retry)) {
+        comp = retry;
+        matchedDate = yesterdayIst;
+      }
+    }
+  }
+
+  if (!compHasChart(comp)) {
+    const notReady: ClassAvailabilityResponse = {
+      train_no: trainNo,
+      run_date: runDate,
+      chart_ready: false,
+      chart_date: null,
+      classes: [],
+      total_vacant: null,
+    };
+    classAvailMemCache.set(key, { expiresAt: Date.now() + CHART_MEM_TTL_MS, data: notReady });
+    return notReady;
+  }
+
+  const rawCdd = comp.cdd as Array<Record<string, unknown>>;
+  const uniqueClasses = Array.from(
+    new Set(
+      rawCdd
+        .map((c) => (cleanStr(c.classCode) || "").toUpperCase())
+        .filter((cls) => cls.length > 0)
+    )
+  ).sort((a, b) => {
+    const ia = CLASS_ORDER.indexOf(a);
+    const ib = CLASS_ORDER.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  const trainSource = (cleanStr(comp.from) || boarding).toUpperCase();
+  const remoteStation = (cleanStr(comp.remote) || boarding).toUpperCase();
+  const trainStartDate = cleanStr(comp.trainStartDate) || matchedDate;
+  const baseBody = {
+    trainNo,
+    boardingStation: boarding,
+    remoteStation,
+    trainSourceStation: trainSource,
+    jDate: trainStartDate,
+  };
+
+  // Query vacantBerth for each unique class in parallel and deduplicate by coach:berthNo
+  const classEntries = await Promise.all(
+    uniqueClasses.map(async (cls): Promise<ClassVacancy> => {
+      for (const chartType of [2, 1]) {
+        try {
+          const vb = await irctcPost(
+            "/online-charts/api/vacantBerth",
+            { ...baseBody, cls, chartType },
+            0
+          );
+          if (Array.isArray(vb.vbd)) {
+            const uniqueBerths = new Set<string>();
+            for (const entry of vb.vbd) {
+              const e = entry as Record<string, unknown>;
+              const cn = (cleanStr(e.coachName) || "").toUpperCase();
+              const bn = parseIntSafe(e.berthNumber ?? e.berthNo, -1);
+              if (cn && bn >= 1) uniqueBerths.add(`${cn}:${bn}`);
+            }
+            if (uniqueBerths.size > 0 || chartType === 1) {
+              return { class_code: cls, vacant: uniqueBerths.size };
+            }
+          }
+        } catch {
+          continue;
+        }
+      }
+      return { class_code: cls, vacant: 0 };
+    })
+  );
+
+  const totalVacant = classEntries.reduce((sum, c) => sum + c.vacant, 0);
+  const res: ClassAvailabilityResponse = {
+    train_no: trainNo,
+    run_date: runDate,
+    chart_ready: true,
+    chart_date: trainStartDate,
+    classes: classEntries,
+    total_vacant: totalVacant,
+  };
+  classAvailMemCache.set(key, { expiresAt: Date.now() + CHART_MEM_TTL_MS, data: res });
+  return res;
+}
+
+/**
+ * Fetch scheduled trains between two stations directly from NTES TrainBtwStnJson.
+ * Independent of IRCTC Online Charts — always provides timings, duration, type, running days.
+ */
+export async function directFetchTrainsBetween(
+  fromCode: string,
+  toCode: string
+): Promise<TrainsBetweenItem[]> {
+  const from = fromCode.trim().toUpperCase();
+  const to = toCode.trim().toUpperCase();
+  const key = `${from}:${to}`;
+  const mem = btwMemCache.get(key);
+  if (mem && Date.now() < mem.expiresAt) {
+    return mem.data;
+  }
+
+  const raw = await ntesRequest(
+    `service=TrainRunningMob&subService=TrainBtwStnJson&stnFrom=${encodeURIComponent(from)}&stnTo=${encodeURIComponent(to)}&trainType=XXX`,
+    1
+  );
+  const list = raw.Trains;
+  if (!Array.isArray(list)) return [];
+
+  const items: TrainsBetweenItem[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of list) {
+    const t = entry as Record<string, unknown>;
+    const trainNo = String(t.TrainNumber || "").trim();
+    if (!trainNo || seen.has(trainNo)) continue;
+    seen.add(trainNo);
+
+    const trainName = cleanStr(t.TrainName) || trainNo;
+    const classesRaw = cleanStr(t.ClassOfTravel) || "";
+    const parsedClasses = classesRaw
+      .split(",")
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => RESERVED_CLASSES.has(c));
+    const trainType = cleanStr(t.TrainType) || "";
+    const trainTypeDesc = cleanStr(t.TrainTypeDesc) || "";
+
+    items.push({
+      train_no: trainNo,
+      train_name: trainName,
+      source: (cleanStr(t.Source) || "").toUpperCase(),
+      source_name: cleanStr(t.SourceName) || "",
+      destination: (cleanStr(t.Destination) || "").toUpperCase(),
+      destination_name: cleanStr(t.DestinationName) || "",
+      from_code: (cleanStr(t.FromStation) || from).toUpperCase(),
+      from_name: cleanStr(t.FromStationName) || from,
+      to_code: (cleanStr(t.toStation ?? t.ToStation) || to).toUpperCase(),
+      to_name: cleanStr(t.ToStationName) || to,
+      dep_time: extractClock(cleanStr(t.DepTimeFrom)) || "--:--",
+      arr_time: extractClock(cleanStr(t.ArrTimeTo)) || "--:--",
+      travel_time: formatTravelDuration(cleanStr(t.TravelTime)),
+      day_of_run: cleanStr(t.DayOfRun) || "Daily",
+      train_type: trainType,
+      train_type_desc: trainTypeDesc,
+      classes: parsedClasses,
+      is_unreserved: detectUnreserved(trainType, trainName, classesRaw),
+    });
+  }
+
+  // Sort chronologically by departure time at From station
+  items.sort((a, b) => a.dep_time.localeCompare(b.dep_time));
+  btwMemCache.set(key, { expiresAt: Date.now() + 10 * 60 * 1000, data: items });
+  return items;
+}
+
+/**
+ * Pre-chart class-wise availability via ConfirmTkt public web search endpoint
+ * (single request fetches AVL/RAC/WL/REGRET for all trains & classes, no API key required).
+ */
+export async function directFetchPreChartAvailability(
+  fromCode: string,
+  toCode: string,
+  isoDate: string
+): Promise<Record<string, PreChartTrainAvailability>> {
+  const from = fromCode.trim().toUpperCase();
+  const to = toCode.trim().toUpperCase();
+  const key = `${from}:${to}:${isoDate}`;
+  const mem = preChartMemCache.get(key);
+  if (mem && Date.now() < mem.expiresAt) {
+    return mem.data;
+  }
+
+  const doj = isoToDdMmYyyy(isoDate);
+  const url =
+    `https://cttrainsapi.confirmtkt.com/api/v1/trains/search` +
+    `?sourceStationCode=${encodeURIComponent(from)}` +
+    `&destinationStationCode=${encodeURIComponent(to)}` +
+    `&dateOfJourney=${encodeURIComponent(doj)}` +
+    `&addAvailabilityCache=true`;
+
+  const res = await CapacitorHttp.request({
+    url,
+    method: "GET",
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+      Accept: "application/json",
+      Origin: "https://www.confirmtkt.com",
+      Referer: "https://www.confirmtkt.com/",
+    },
+    connectTimeout: 10000,
+    readTimeout: 10000,
+  });
+
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`ConfirmTkt HTTP ${res.status}`);
+  }
+
+  const body = parseJsonResponse(res) as Record<string, unknown> | null;
+  const data = body?.data as Record<string, unknown> | undefined;
+  const trainList = data?.trainList;
+  if (!Array.isArray(trainList)) {
+    throw new Error("Invalid ConfirmTkt response");
+  }
+
+  const map: Record<string, PreChartTrainAvailability> = {};
+  for (const item of trainList) {
+    const t = item as Record<string, unknown>;
+    const trainNo = String(t.trainNumber || "").trim();
+    if (!trainNo) continue;
+
+    const cache = (t.availabilityCache as Record<string, unknown>) || {};
+    const entries: PreChartClassEntry[] = [];
+
+    for (const [clsRaw, infoRaw] of Object.entries(cache)) {
+      const cls = clsRaw.trim().toUpperCase();
+      if (!RESERVED_CLASSES.has(cls)) continue;
+      const info = infoRaw as Record<string, unknown>;
+      const parsed = parseConfirmTktStatus(
+        cleanStr(info?.availabilityDisplayName),
+        cleanStr(info?.availability)
+      );
+      entries.push({
+        class_code: cls,
+        status_kind: parsed.kind,
+        display: parsed.display,
+        vacant_count: parsed.vacantCount,
+      });
+    }
+
+    entries.sort((a, b) => {
+      const ia = CLASS_ORDER.indexOf(a.class_code);
+      const ib = CLASS_ORDER.indexOf(b.class_code);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
+    let overall: PreChartTrainAvailability["overall"] = "gray";
+    if (entries.some((e) => e.status_kind === "avl")) overall = "green";
+    else if (entries.some((e) => e.status_kind === "rac" || e.status_kind === "wl")) {
+      overall = "amber";
+    } else if (entries.length > 0 && entries.every((e) => e.status_kind === "regret")) {
+      overall = "red";
+    }
+
+    if (entries.length > 0) {
+      map[trainNo] = { train_no: trainNo, classes: entries, overall };
+    }
+  }
+
+  preChartMemCache.set(key, { expiresAt: Date.now() + 5 * 60 * 1000, data: map });
+  return map;
 }

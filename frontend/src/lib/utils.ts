@@ -170,3 +170,107 @@ export function getClassDisplayName(classCode: string): string {
   };
   return map[classCode.toUpperCase()] || classCode.toUpperCase();
 }
+
+/** Derive human-friendly train type (Vande Bharat, Superfast, MEMU, Express, etc.). */
+export function getTrainTypeLabel(trainName: string, trainNo?: string): string {
+  const n = (trainName || "").toUpperCase();
+  if (n.includes("VANDE BHARAT") || n.includes("VANDEBHARAT")) return "Vande Bharat";
+  if (n.includes("TEJAS RAJ")) return "Tejas Rajdhani";
+  if (n.includes("RAJDHANI") || n.includes(" RAJ ")) return "Rajdhani";
+  if (n.includes("JAN SHATABDI") || n.includes("JANSHATABDI")) return "Jan Shatabdi";
+  if (n.includes("SHATABDI")) return "Shatabdi";
+  if (n.includes("DURONTO")) return "Duronto";
+  if (n.includes("GARIB RATH")) return "Garib Rath";
+  if (n.includes("HUMSAFAR")) return "Humsafar";
+  if (n.includes("ANTYODAYA")) return "Antyodaya";
+  if (n.includes("TEJAS")) return "Tejas";
+  if (n.includes("INTERCITY")) return "Intercity";
+  if (n.includes("MEMU")) return "MEMU";
+  if (n.includes("DEMU")) return "DEMU";
+  if (n.includes("PASSENGER") || n.includes("PASS")) return "Passenger";
+  if (n.includes("SPECIAL") || n.includes("SPL")) return "Special";
+  if (n.includes("MAIL")) return "Mail";
+  if (n.includes(" SF ") || n.endsWith(" SF") || n.includes("SF EXP") || n.includes("SUPERFAST")) {
+    return "Superfast";
+  }
+  const num = (trainNo || "").trim();
+  if (num.startsWith("12") || num.startsWith("20") || num.startsWith("22")) return "Superfast";
+  return "Express";
+}
+
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0,
+  feb: 1,
+  mar: 2,
+  apr: 3,
+  may: 4,
+  jun: 5,
+  jul: 6,
+  aug: 7,
+  sep: 8,
+  oct: 9,
+  nov: 10,
+  dec: 11,
+};
+
+/** Parse NTES time string like "15:11 19-Dec" (IST) into epoch milliseconds. */
+export function parseNtesTimeToEpochMs(
+  timeStr: string | null | undefined,
+  fallbackIsoDate: string
+): number | null {
+  if (!timeStr) return null;
+  const clockMatch = timeStr.match(/(\d{1,2}):(\d{2})/);
+  if (!clockMatch) return null;
+  const hh = Number(clockMatch[1]);
+  const mm = Number(clockMatch[2]);
+
+  const [baseY, baseM, baseD] = fallbackIsoDate.split("-").map(Number);
+  if (!baseY || !baseM || !baseD) return null;
+
+  let year = baseY;
+  let month = baseM - 1;
+  let day = baseD;
+
+  const dateTag = timeStr.match(/(\d{1,2})-([A-Za-z]{3})/);
+  if (dateTag) {
+    day = Number(dateTag[1]);
+    const parsedMonth = MONTH_INDEX[dateTag[2].toLowerCase()];
+    if (parsedMonth !== undefined) {
+      month = parsedMonth;
+      // Handle year rollover (e.g., run started Dec 31, arrives Jan 1)
+      if (baseM === 12 && month === 0) year += 1;
+      else if (baseM === 1 && month === 11) year -= 1;
+    }
+  }
+
+  // Convert IST wall-clock time to UTC epoch ms (subtract 5h30m)
+  const utcMs = Date.UTC(year, month, day, hh, mm, 0) - (5 * 60 + 30) * 60 * 1000;
+  return utcMs;
+}
+
+/** Format epoch ms as IST HH:MM clock string. */
+export function formatEpochMsToIstClock(epochMs: number): string {
+  const ist = new Date(epochMs + (5 * 60 + 30) * 60 * 1000);
+  const h = String(ist.getUTCHours()).padStart(2, "0");
+  const m = String(ist.getUTCMinutes()).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+/** Compute human-readable duration between two NTES time strings (e.g. "1h 15m"). */
+export function computeJourneyDuration(
+  depStr: string | null | undefined,
+  arrStr: string | null | undefined,
+  fallbackIsoDate: string
+): string | null {
+  const depMs = parseNtesTimeToEpochMs(depStr, fallbackIsoDate);
+  const arrMs = parseNtesTimeToEpochMs(arrStr, fallbackIsoDate);
+  if (depMs === null || arrMs === null) return null;
+  let diffMin = Math.round((arrMs - depMs) / 60_000);
+  if (diffMin < 0) diffMin += 1440;
+  if (diffMin <= 0) return null;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}

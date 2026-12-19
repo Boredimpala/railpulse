@@ -174,4 +174,67 @@ export interface RecentTrain {
   last_viewed: number;
 }
 
+export interface ClassVacancy {
+  class_code: string;
+  vacant: number;
+}
+
+export interface ClassAvailabilityResponse {
+  train_no: string;
+  run_date: string;
+  chart_ready: boolean;
+  chart_date: string | null;
+  classes: ClassVacancy[];
+  total_vacant: number | null;
+}
+
+export interface TrainsBetweenItem {
+  train_no: string;
+  train_name: string;
+  source: string;
+  source_name: string;
+  destination: string;
+  destination_name: string;
+  from_code: string;
+  from_name: string;
+  to_code: string;
+  to_name: string;
+  dep_time: string;
+  arr_time: string;
+  travel_time: string;
+  day_of_run: string;
+  train_type: string;
+  train_type_desc: string;
+  classes: string[];
+  is_unreserved: boolean;
+}
+
+export type PreChartStatusKind = "avl" | "rac" | "wl" | "regret" | "unknown";
+
+export interface PreChartClassEntry {
+  class_code: string;
+  status_kind: PreChartStatusKind;
+  display: string;
+  vacant_count?: number;
+}
+
+export interface PreChartTrainAvailability {
+  train_no: string;
+  classes: PreChartClassEntry[];
+  overall: "green" | "amber" | "red" | "gray";
+}
+
+export interface WakeAlarm {
+  id: number;
+  trainNo: string;
+  trainName: string;
+  runDate: string;
+  stationCode: string;
+  stationName: string;
+  leadMinutes: number;
+  etaClock: string;
+  alarmAtMs: number;
+  alarmClock: string;
+}
+
 export type NavTab = "track" | "seats" | "recent";

@@ -20,6 +20,11 @@
   --accent-soft: rgba(255, 91, 34, 0.10);
   --ok: #16A34A;
   --ok-soft: rgba(22, 163, 74, 0.10);
+  --time-sched: #52525B;
+  --time-late: #DC2626;
+  --time-ontime: #15803D;
+  --status-amber: #D97706;
+  --status-red: #DC2626;
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 12px 32px -12px rgba(0, 0, 0, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --hero-shadow: 0 24px 48px -18px rgba(17, 17, 19, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
@@ -44,6 +49,11 @@ html.dark {
   --accent-soft: rgba(255, 107, 53, 0.15);
   --ok: #4ADE80;
   --ok-soft: rgba(74, 222, 128, 0.14);
+  --time-sched: #A1A1AA;
+  --time-late: #F87171;
+  --time-ontime: #4ADE80;
+  --status-amber: #F59E0B;
+  --status-red: #EF4444;
   --card-shadow: 0 12px 36px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --hero-shadow: 0 24px 56px -16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }

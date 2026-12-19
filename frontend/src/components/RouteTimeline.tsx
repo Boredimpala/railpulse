@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { Bell, BellRing, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import type { LiveStation, LiveTrainResponse } from "@/lib/types";
+import type { LiveStation, LiveTrainResponse, WakeAlarm } from "@/lib/types";
 import {
   computeHaltMinutes,
   extractClock,
@@ -15,14 +15,18 @@ import { CoachPositionStrip } from "./CoachPositionStrip";
 interface RouteTimelineProps {
   live: LiveTrainResponse | null;
   loading: boolean;
+  alarms: WakeAlarm[];
   onSelectStation: (station: LiveStation) => void;
+  onOpenAlarm: (station: LiveStation) => void;
   onSelectCoach?: (coachCode: string) => void;
 }
 
 export function RouteTimeline({
   live,
   loading,
+  alarms,
   onSelectStation,
+  onOpenAlarm,
   onSelectCoach,
 }: RouteTimelineProps) {
   const [filter, setFilter] = useState<"all" | "upcoming">("all");
@@ -51,6 +55,13 @@ export function RouteTimeline({
   const activeIdx = getActiveStopIndex(live);
   const firstDateTag = extractDateTag(live.stations[0]?.scheduled_dep);
 
+  const alarmMap = new Map<string, WakeAlarm>();
+  for (const a of alarms) {
+    if (a.trainNo === live.train_no && a.runDate === live.run_date) {
+      alarmMap.set(a.stationCode.toUpperCase(), a);
+    }
+  }
+
   const stopsToRender = live.stations
     .map((station, idx) => ({ station, idx }))
     .filter(({ idx }) => filter === "all" || idx >= activeIdx);
@@ -73,7 +84,7 @@ export function RouteTimeline({
         <div>
           <h3 className="text-[15px] font-bold">Route Timeline</h3>
           <p className="text-[11.5px]" style={{ color: "var(--ink-muted)" }}>
-            Tap any station for past arrival history
+            Tap a station for history · bell for wake-up alarm
           </p>
         </div>
         <div
@@ -131,6 +142,8 @@ export function RouteTimeline({
               (live.status === "live" && idx < activeIdx);
             const isCurrent = live.status === "live" && idx === activeIdx;
             const isLast = renderIdx === stopsToRender.length - 1;
+            const canSetAlarm = !isPassed && !station.is_source && !station.eta_unavailable;
+            const activeAlarm = alarmMap.get(station.station_code.toUpperCase()) || null;
 
             const usualRaw = station.is_source ? station.scheduled_dep : station.scheduled_arr;
             const expectedRaw = station.is_source
@@ -173,12 +186,10 @@ export function RouteTimeline({
             }
 
             return (
-              <button
+              <div
                 key={`${station.station_code}-${station.sr}`}
-                type="button"
                 id={isCurrent ? "currentLiveRow" : undefined}
-                onClick={() => onSelectStation(station)}
-                className="station-row w-full text-left grid grid-cols-12 items-center px-4 py-3.5 relative cursor-pointer"
+                className="station-row w-full grid grid-cols-12 items-center px-4 py-3.5 relative"
                 style={
                   isCurrent
                     ? {
@@ -188,7 +199,11 @@ export function RouteTimeline({
                     : undefined
                 }
               >
-                <div className="col-span-6 flex items-center gap-3 pr-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectStation(station)}
+                  className="col-span-6 flex items-center gap-3 pr-2 min-w-0 text-left cursor-pointer"
+                >
                   <div className="relative flex flex-col items-center self-stretch justify-center">
                     {renderIdx > 0 && (
                       <span
@@ -246,10 +261,31 @@ export function RouteTimeline({
                       )}
                       {showDateTag && <span>· {dateTag}</span>}
                     </div>
+                    {activeAlarm && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenAlarm(station);
+                        }}
+                        className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full mono text-[9.5px] font-semibold cursor-pointer"
+                        style={{
+                          background: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                      >
+                        <BellRing className="w-2.5 h-2.5" />
+                        <span>Alarm · {activeAlarm.alarmClock}</span>
+                      </button>
+                    )}
                   </div>
-                </div>
+                </button>
 
-                <div className="col-span-3 text-right pr-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectStation(station)}
+                  className="col-span-3 text-right pr-2 cursor-pointer"
+                >
                   <div className="mono text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
                     {usualTime}
                   </div>
@@ -262,10 +298,14 @@ export function RouteTimeline({
                           ? "End"
                           : "—"}
                   </div>
-                </div>
+                </button>
 
-                <div className="col-span-3 text-right flex items-center justify-end gap-1.5">
-                  <div>
+                <div className="col-span-3 text-right flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectStation(station)}
+                    className="text-right cursor-pointer"
+                  >
                     <div
                       className="mono text-[13.5px] font-semibold"
                       style={{ color: isPassed && !isCurrent ? "var(--ink-muted)" : "var(--ink)" }}
@@ -273,10 +313,37 @@ export function RouteTimeline({
                       {expectedTime}
                     </div>
                     <div className="mt-0.5">{delayBadge}</div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--ink-subtle)" }} />
+                  </button>
+                  {canSetAlarm ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenAlarm(station);
+                      }}
+                      className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 cursor-pointer"
+                      style={{
+                        color: activeAlarm ? "var(--accent)" : "var(--ink-subtle)",
+                        background: activeAlarm ? "var(--accent-soft)" : "transparent",
+                      }}
+                      aria-label={
+                        activeAlarm
+                          ? `Edit wake-up alarm for ${station.station_code}`
+                          : `Set wake-up alarm for ${station.station_code}`
+                      }
+                      title="Set delay-adjusted wake-up alarm"
+                    >
+                      {activeAlarm ? (
+                        <BellRing className="w-3.5 h-3.5" />
+                      ) : (
+                        <Bell className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--ink-subtle)" }} />
+                  )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

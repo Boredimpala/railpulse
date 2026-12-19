@@ -12,6 +12,12 @@ import {
 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  cancelStationWakeAlarm,
+  loadAlarms,
+  resyncAlarmsForLive,
+  setStationWakeAlarm,
+} from "@/lib/alarms";
 import { fetchLiveTrain } from "@/lib/api";
 import type {
   LiveStation,
@@ -19,8 +25,10 @@ import type {
   NavTab,
   RecentTrain,
   TrainSearchResult,
+  WakeAlarm,
 } from "@/lib/types";
 import { formatShortDate, getIstDateOffset } from "@/lib/utils";
+import { AlarmSheet } from "./AlarmSheet";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { HeroCard } from "./HeroCard";
 import { HistorySheet } from "./HistorySheet";
@@ -94,6 +102,8 @@ export function RailPulseApp() {
   const [liveRefreshing, setLiveRefreshing] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [historyStation, setHistoryStation] = useState<LiveStation | null>(null);
+  const [alarmStation, setAlarmStation] = useState<LiveStation | null>(null);
+  const [alarms, setAlarms] = useState<WakeAlarm[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -122,6 +132,7 @@ export function RailPulseApp() {
         );
         setRecentTrains(cleaned);
       }
+      setAlarms(loadAlarms());
     } catch {
       // Ignore storage errors in restricted environments
     }
@@ -175,6 +186,12 @@ export function RailPulseApp() {
           source: data.source,
           destination: data.destination,
         });
+        // Auto-reschedule active wake-up alarms if live ETA changed
+        const resynced = await resyncAlarmsForLive(data);
+        setAlarms(resynced.alarms);
+        if (resynced.updates.length > 0) {
+          showToast(resynced.updates[0]);
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         const msg = err instanceof Error ? err.message : "Failed to fetch live train status.";
@@ -303,43 +320,46 @@ export function RailPulseApp() {
           </div>
         </header>
 
-        {/* Search Bar */}
-        <SearchBar recentTrains={recentTrains} onSelectTrain={handleSelectTrain} />
+        {/* Search Bar & Date Pills (hidden on independent Trains tab) */}
+        {activeNav !== "recent" && (
+          <>
+            <SearchBar recentTrains={recentTrains} onSelectTrain={handleSelectTrain} />
 
-        {/* Journey Start Date Pills */}
-        <div className="mb-5">
-          <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5">
-            {dateOptions.map((opt) => {
-              const active = opt.key === date;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setDate(opt.key)}
-                  className="px-2 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-[12px] font-medium transition-all whitespace-nowrap text-center cursor-pointer"
-                  style={
-                    active
-                      ? {
-                          background: "var(--ink)",
-                          color: "var(--surface-solid)",
-                          border: "1px solid var(--ink)",
-                          boxShadow: "0 4px 12px -4px rgba(0,0,0,0.28)",
-                        }
-                      : {
-                          background: "var(--surface)",
-                          color: "var(--ink-muted)",
-                          border: "1px solid var(--border)",
-                          boxShadow: "none",
-                        }
-                  }
-                >
-                  <span className="sm:hidden">{opt.shortLabel}</span>
-                  <span className="hidden sm:inline">{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+            <div className="mb-5">
+              <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5">
+                {dateOptions.map((opt) => {
+                  const active = opt.key === date;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setDate(opt.key)}
+                      className="px-2 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-[12px] font-medium transition-all whitespace-nowrap text-center cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              background: "var(--ink)",
+                              color: "var(--surface-solid)",
+                              border: "1px solid var(--ink)",
+                              boxShadow: "0 4px 12px -4px rgba(0,0,0,0.28)",
+                            }
+                          : {
+                              background: "var(--surface)",
+                              color: "var(--ink-muted)",
+                              border: "1px solid var(--border)",
+                              boxShadow: "none",
+                            }
+                      }
+                    >
+                      <span className="sm:hidden">{opt.shortLabel}</span>
+                      <span className="hidden sm:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Main Content */}
         <main>
@@ -360,7 +380,9 @@ export function RailPulseApp() {
               <RouteTimeline
                 live={live}
                 loading={liveLoading}
+                alarms={alarms}
                 onSelectStation={(st) => setHistoryStation(st)}
+                onOpenAlarm={(st) => setAlarmStation(st)}
                 onSelectCoach={(c) => {
                   setCoach(c);
                   setActiveNav("seats");
@@ -390,8 +412,10 @@ export function RailPulseApp() {
             <section>
               <RecentTrainsView
                 activeTrainNo={trainNo}
-                recentTrains={recentTrains}
-                onPickTrain={(n) => handleSelectTrain(n)}
+                onPickTrain={(n, d) => {
+                  if (d) setDate(d);
+                  handleSelectTrain(n);
+                }}
                 onOpenFeedback={() => setFeedbackOpen(true)}
               />
             </section>
@@ -438,6 +462,52 @@ export function RailPulseApp() {
         trainName={live?.train_name || ""}
         station={historyStation}
         onClose={() => setHistoryStation(null)}
+      />
+
+      {/* Slide-Over Wake-Up Alarm Sheet */}
+      <AlarmSheet
+        open={alarmStation !== null}
+        station={alarmStation}
+        runDate={live?.run_date || date}
+        trainNo={trainNo}
+        trainName={live?.train_name || ""}
+        existingAlarm={
+          alarmStation
+            ? alarms.find(
+                (a) =>
+                  a.trainNo === trainNo &&
+                  a.runDate === (live?.run_date || date) &&
+                  a.stationCode.toUpperCase() === alarmStation.station_code.toUpperCase()
+              ) || null
+            : null
+        }
+        onSetAlarm={async (leadMinutes) => {
+          if (!live || !alarmStation) return;
+          const res = await setStationWakeAlarm(live, alarmStation, leadMinutes);
+          if (res.ok && res.alarm) {
+            setAlarms(loadAlarms());
+            showToast(`Alarm set for ${res.alarm.stationCode} at ${res.alarm.alarmClock}`);
+            setAlarmStation(null);
+          } else {
+            showToast(res.error || "Could not set alarm");
+          }
+        }}
+        onCancelAlarm={async () => {
+          if (!alarmStation) return;
+          const target = alarms.find(
+            (a) =>
+              a.trainNo === trainNo &&
+              a.runDate === (live?.run_date || date) &&
+              a.stationCode.toUpperCase() === alarmStation.station_code.toUpperCase()
+          );
+          if (target) {
+            const next = await cancelStationWakeAlarm(target.id);
+            setAlarms(next);
+            showToast(`Alarm canceled for ${target.stationCode}`);
+          }
+          setAlarmStation(null);
+        }}
+        onClose={() => setAlarmStation(null)}
       />
 
       {/* Slide-Over Feedback & Issue Report Sheet */}
