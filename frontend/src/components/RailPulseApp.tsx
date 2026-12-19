@@ -1,0 +1,458 @@
+"use client";
+
+import {
+  Armchair,
+  History,
+  Moon,
+  Route,
+  Share2,
+  Sun,
+  TrainFront,
+} from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchLiveTrain } from "@/lib/api";
+import type {
+  LiveStation,
+  LiveTrainResponse,
+  NavTab,
+  RecentTrain,
+  TrainSearchResult,
+} from "@/lib/types";
+import { formatShortDate, getIstDateOffset } from "@/lib/utils";
+import { HeroCard } from "./HeroCard";
+import { HistorySheet } from "./HistorySheet";
+import { RecentTrainsView } from "./RecentTrainsView";
+import { RouteTimeline } from "./RouteTimeline";
+import { SearchBar } from "./SearchBar";
+import { SeatsView } from "./SeatsView";
+
+const DEFAULT_TRAIN = "12625";
+const DEFAULT_COACH = "B3";
+const DEFAULT_SEAT = 24;
+const AUTO_REFRESH_MS = 60_000;
+
+export function RailPulseApp() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const dateOptions = useMemo(() => {
+    const yesterday = getIstDateOffset(-1);
+    const today = getIstDateOffset(0);
+    const tomorrow = getIstDateOffset(1);
+    return [
+      {
+        key: yesterday,
+        label: `${formatShortDate(yesterday)} · Yesterday`,
+        shortLabel: `${formatShortDate(yesterday)} · Yest`,
+      },
+      {
+        key: today,
+        label: `${formatShortDate(today)} · Today`,
+        shortLabel: `${formatShortDate(today)} · Today`,
+      },
+      {
+        key: tomorrow,
+        label: `${formatShortDate(tomorrow)} · Tomorrow`,
+        shortLabel: `${formatShortDate(tomorrow)} · Tmrw`,
+      },
+    ];
+  }, []);
+  const todayIso = dateOptions[1].key;
+
+  // Read initial state from URL query params so links are shareable
+  const urlTrain = searchParams.get("train");
+  const urlDate = searchParams.get("date");
+  const urlCoach = searchParams.get("coach");
+  const urlSeat = Number(searchParams.get("seat"));
+  const urlTab = searchParams.get("tab");
+
+  const [trainNo, setTrainNo] = useState<string>(
+    urlTrain && /^\d{4,6}$/.test(urlTrain) ? urlTrain : DEFAULT_TRAIN
+  );
+  const [date, setDate] = useState<string>(
+    urlDate && /^\d{4}-\d{2}-\d{2}$/.test(urlDate) ? urlDate : todayIso
+  );
+  const [coach, setCoach] = useState<string>(
+    urlCoach && /^[A-Za-z0-9]{1,8}$/.test(urlCoach) ? urlCoach.toUpperCase() : DEFAULT_COACH
+  );
+  const [seatNo, setSeatNo] = useState<number>(
+    Number.isFinite(urlSeat) && urlSeat >= 1 ? Math.floor(urlSeat) : DEFAULT_SEAT
+  );
+  const [activeNav, setActiveNav] = useState<NavTab>(
+    urlTab === "seats" || urlTab === "recent" ? urlTab : "track"
+  );
+
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [recentTrains, setRecentTrains] = useState<RecentTrain[]>([]);
+  const [live, setLive] = useState<LiveTrainResponse | null>(null);
+  const [liveLoading, setLiveLoading] = useState(true);
+  const [liveRefreshing, setLiveRefreshing] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [historyStation, setHistoryStation] = useState<LiveStation | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  // Hydrate theme & recents from localStorage
+  useEffect(() => {
+    try {
+      const savedTheme = localStorage.getItem("railpulse_theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        setTheme(savedTheme);
+        document.documentElement.classList.toggle("dark", savedTheme === "dark");
+      } else if (document.documentElement.classList.contains("dark")) {
+        setTheme("dark");
+      }
+      const savedRecent = JSON.parse(localStorage.getItem("railpulse_recent") || "null");
+      if (Array.isArray(savedRecent)) {
+        const cleaned = savedRecent.filter(
+          (t): t is RecentTrain => t && typeof t.train_no === "string"
+        );
+        setRecentTrains(cleaned);
+      }
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, []);
+
+  // Reflect train/date/coach/seat/tab in URL query params without triggering RSC fetches
+  useEffect(() => {
+    const params = new URLSearchParams();
+    params.set("train", trainNo);
+    params.set("date", date);
+    if (coach) params.set("coach", coach);
+    params.set("seat", String(seatNo));
+    if (activeNav !== "track") params.set("tab", activeNav);
+    const nextUrl = `${pathname}?${params.toString()}`;
+    if (typeof window !== "undefined") {
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current !== nextUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    }
+  }, [trainNo, date, coach, seatNo, activeNav, pathname]);
+
+  const saveRecentTrain = useCallback((entry: Omit<RecentTrain, "last_viewed">) => {
+    setRecentTrains((prev) => {
+      const updated: RecentTrain[] = [
+        { ...entry, last_viewed: Date.now() },
+        ...prev.filter((t) => t.train_no !== entry.train_no),
+      ].slice(0, 8);
+      try {
+        localStorage.setItem("railpulse_recent", JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  }, []);
+
+  const loadLive = useCallback(
+    async (opts?: { background?: boolean; signal?: AbortSignal }) => {
+      const background = opts?.background ?? false;
+      if (background) setLiveRefreshing(true);
+      else setLiveLoading(true);
+      setLiveError(null);
+
+      try {
+        const data = await fetchLiveTrain(trainNo, date, opts?.signal);
+        setLive(data);
+        saveRecentTrain({
+          train_no: data.train_no,
+          train_name: data.train_name,
+          source: data.source,
+          destination: data.destination,
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        const msg = err instanceof Error ? err.message : "Failed to fetch live train status.";
+        setLiveError(msg);
+        if (!background) setLive(null);
+      } finally {
+        setLiveLoading(false);
+        setLiveRefreshing(false);
+      }
+    },
+    [trainNo, date, saveRecentTrain]
+  );
+
+  // Fetch on train/date change
+  useEffect(() => {
+    const controller = new AbortController();
+    loadLive({ signal: controller.signal });
+    return () => controller.abort();
+  }, [loadLive]);
+
+  // Auto-refresh every 60 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadLive({ background: true });
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(interval);
+  }, [loadLive]);
+
+  const handleToggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    try {
+      localStorage.setItem("railpulse_theme", next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShare = async () => {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      showToast(`Copied link for #${trainNo}`);
+    } catch {
+      showToast("Copy failed — copy URL from address bar");
+    }
+  };
+
+  const handleSelectTrain = (nextTrainNo: string, meta?: Partial<TrainSearchResult>) => {
+    if (nextTrainNo !== trainNo) {
+      setTrainNo(nextTrainNo);
+      // Clear coach so the Seats tab picks the first valid coach for the new train
+      setCoach("");
+      setSeatNo(1);
+    }
+    if (meta?.train_name) {
+      saveRecentTrain({
+        train_no: nextTrainNo,
+        train_name: meta.train_name,
+        source: meta.source || "",
+        destination: meta.destination || "",
+      });
+    }
+    setActiveNav("track");
+  };
+
+  const handleManualRefresh = async () => {
+    await loadLive({ background: Boolean(live) });
+    showToast("Live status refreshed");
+  };
+
+  const handleLocateLive = () => {
+    const row = document.getElementById("currentLiveRow");
+    if (row) {
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      showToast("Showing full schedule for this run");
+    }
+  };
+
+  return (
+    <>
+      <div className="max-w-lg mx-auto px-4 pt-5 sm:pt-7">
+        {/* Minimal Top Header */}
+        <header className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm"
+              style={{ background: "var(--ink)", color: "var(--surface-solid)" }}
+            >
+              <TrainFront className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-[16px] font-bold leading-none">RailPulse</h1>
+                <span
+                  className="mono text-[9.5px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full"
+                  style={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    color: "var(--ink-muted)",
+                  }}
+                >
+                  OSS
+                </span>
+              </div>
+              <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-muted)" }}>
+                Ad-free · Live Indian Railways
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleShare}
+              title="Copy shareable link"
+              className="icon-btn w-9 h-9 rounded-full flex items-center justify-center"
+              aria-label="Copy shareable link"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              title="Toggle theme"
+              className="icon-btn w-9 h-9 rounded-full flex items-center justify-center"
+              aria-label="Toggle dark mode"
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+        </header>
+
+        {/* Search Bar */}
+        <SearchBar recentTrains={recentTrains} onSelectTrain={handleSelectTrain} />
+
+        {/* Journey Start Date Pills */}
+        <div className="mb-5">
+          <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5">
+            {dateOptions.map((opt) => {
+              const active = opt.key === date;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setDate(opt.key)}
+                  className="px-2 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-[12px] font-medium transition-all whitespace-nowrap text-center cursor-pointer"
+                  style={
+                    active
+                      ? {
+                          background: "var(--ink)",
+                          color: "var(--surface-solid)",
+                          border: "1px solid var(--ink)",
+                          boxShadow: "0 4px 12px -4px rgba(0,0,0,0.28)",
+                        }
+                      : {
+                          background: "var(--surface)",
+                          color: "var(--ink-muted)",
+                          border: "1px solid var(--border)",
+                          boxShadow: "none",
+                        }
+                  }
+                >
+                  <span className="sm:hidden">{opt.shortLabel}</span>
+                  <span className="hidden sm:inline">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Content */}
+        <main>
+          {activeNav === "track" && (
+            <section className="space-y-4">
+              <HeroCard
+                live={live}
+                loading={liveLoading}
+                refreshing={liveRefreshing}
+                error={liveError}
+                onRefresh={handleManualRefresh}
+                onLocateLive={handleLocateLive}
+                onOpenSeats={() => {
+                  setActiveNav("seats");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+              <RouteTimeline
+                live={live}
+                loading={liveLoading}
+                onSelectStation={(st) => setHistoryStation(st)}
+              />
+            </section>
+          )}
+
+          {activeNav === "seats" && (
+            <section>
+              <SeatsView
+                trainNo={trainNo}
+                date={date}
+                todayIso={todayIso}
+                coach={coach}
+                seatNo={seatNo}
+                live={live}
+                onCoachChange={setCoach}
+                onSeatChange={setSeatNo}
+                onSwitchToToday={() => setDate(todayIso)}
+              />
+            </section>
+          )}
+
+          {activeNav === "recent" && (
+            <section>
+              <RecentTrainsView
+                activeTrainNo={trainNo}
+                recentTrains={recentTrains}
+                onPickTrain={(n) => handleSelectTrain(n)}
+              />
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Floating Frosted Pill Bottom Navigation */}
+      <nav className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+        <div className="floating-nav rounded-full p-1.5 flex items-center gap-1">
+          {[
+            { id: "track" as NavTab, label: "Track", Icon: Route },
+            { id: "seats" as NavTab, label: "Seats", Icon: Armchair },
+            { id: "recent" as NavTab, label: "Trains", Icon: History },
+          ].map(({ id, label, Icon }) => {
+            const active = activeNav === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveNav(id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="px-4 py-2 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                style={
+                  active
+                    ? { background: "var(--ink)", color: "var(--surface-solid)" }
+                    : { background: "transparent", color: "var(--ink-muted)" }
+                }
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Slide-Over Station Arrival History Sheet */}
+      <HistorySheet
+        open={historyStation !== null}
+        trainNo={trainNo}
+        trainName={live?.train_name || ""}
+        station={historyStation}
+        onClose={() => setHistoryStation(null)}
+      />
+
+      {/* Toast Notification */}
+      <div
+        className={`fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-[12.5px] font-medium shadow-xl pointer-events-none transition-opacity duration-200 ${
+          toast ? "opacity-100" : "opacity-0"
+        }`}
+        style={{ background: "var(--ink)", color: "var(--surface-solid)" }}
+      >
+        {toast || ""}
+      </div>
+    </>
+  );
+}

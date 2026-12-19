@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RailPulse — Minimal Open-Source Train Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg: #EFEFEA;
+      --bg-glow-1: rgba(255, 255, 255, 0.9);
+      --bg-glow-2: rgba(232, 106, 44, 0.06);
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-solid: #FFFFFF;
+      --surface-soft: #F4F4F0;
+      --surface-hover: #EAEAE4;
+      --border: rgba(20, 20, 20, 0.08);
+      --border-strong: rgba(20, 20, 20, 0.14);
+      --ink: #111113;
+      --ink-muted: #6C6C68;
+      --ink-subtle: #9A9A95;
+      --hero-bg: #111113;
+      --hero-ink: #FFFFFF;
+      --hero-muted: #9A9AA0;
+      --accent: #FF5B22;
+      --accent-soft: rgba(255, 91, 34, 0.10);
+      --ok: #16A34A;
+      --ok-soft: rgba(22, 163, 74, 0.10);
+      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 12px 32px -12px rgba(0, 0, 0, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --hero-shadow: 0 24px 48px -18px rgba(17, 17, 19, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    html.dark {
+      --bg: #09090B;
+      --bg-glow-1: rgba(255, 255, 255, 0.03);
+      --bg-glow-2: rgba(255, 91, 34, 0.08);
+      --surface: rgba(22, 22, 26, 0.86);
+      --surface-solid: #16161A;
+      --surface-soft: #1E1E24;
+      --surface-hover: #27272F;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --ink: #F7F7F5;
+      --ink-muted: #9898A0;
+      --ink-subtle: #64646C;
+      --hero-bg: #151519;
+      --hero-ink: #FFFFFF;
+      --hero-muted: #9898A0;
+      --accent: #FF6B35;
+      --accent-soft: rgba(255, 107, 53, 0.15);
+      --ok: #4ADE80;
+      --ok-soft: rgba(74, 222, 128, 0.14);
+      --card-shadow: 0 12px 36px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --hero-shadow: 0 24px 56px -16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -10%, var(--bg-glow-1), transparent 70%),
+        radial-gradient(circle at 85% 12%, var(--bg-glow-2), transparent 42%);
+      background-attachment: fixed;
+      color: var(--ink);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      letter-spacing: -0.025em;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tnum {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      box-shadow: var(--card-shadow);
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .soft-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+    }
+
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(120% 90% at 100% 0%, rgba(255, 91, 34, 0.18), transparent 52%),
+        radial-gradient(90% 80% at 0% 100%, rgba(255, 255, 255, 0.06), transparent 55%),
+        var(--hero-bg);
+      color: var(--hero-ink);
+      border-radius: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: var(--hero-shadow);
+    }
+
+    .search-shell {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 16px -6px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    html.dark .search-shell {
+      box-shadow: 0 4px 18px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .search-shell:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.12);
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 91, 34, 0.6); }
+      70% { transform: scale(1); box-shadow: 0 0 0 9px rgba(255, 91, 34, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 91, 34, 0); }
+    }
+
+    .live-pulse {
+      animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    .station-row {
+      transition: background-color 0.15s ease;
+    }
+    .station-row:hover {
+      background-color: var(--surface-soft);
+    }
+
+    .sheet-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sheet-panel {
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sheet-backdrop.open .sheet-panel {
+      transform: translateY(0);
+    }
+
+    @media (min-width: 640px) {
+      .sheet-panel {
+        transform: translateY(18px) scale(0.97);
+        opacity: 0;
+        transition: transform 0.22s ease, opacity 0.22s ease;
+      }
+      .sheet-backdrop.open .sheet-panel {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+    }
+
+    .floating-nav {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid rgba(20, 20, 20, 0.08);
+      box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    html.dark .floating-nav {
+      background: rgba(24, 24, 29, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 18px 44px -8px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .seat-tile {
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .seat-tile:hover {
+      transform: translateY(-1px);
+    }
+    .seat-tile:active {
+      transform: scale(0.96);
+    }
+
+    .icon-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.05);
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+    .icon-btn:hover {
+      background: var(--surface-hover);
+    }
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="pb-28">
+  <div class="max-w-lg mx-auto px-4 pt-5 sm:pt-7">
+
+    <!-- Minimal Top Header -->
+    <header class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm" style="background: var(--ink); color: var(--surface-solid);">
+          <i data-lucide="train-front" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-[16px] font-bold leading-none">RailPulse</h1>
+            <span class="mono text-[9.5px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full" style="background: var(--surface); border: 1px solid var(--border); color: var(--ink-muted);">OSS</span>
+          </div>
+          <p class="text-[11.5px] mt-1" style="color: var(--ink-muted);">Ad-free · Live UI preview</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="shareBtn" type="button" title="Copy shareable link" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+        </button>
+        <button id="themeBtn" type="button" title="Toggle theme" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center">
+          <i data-lucide="moon" class="w-4 h-4" id="themeIcon"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Search Input (Frosted Pill + Jet Black Action Circle) -->
+    <div class="relative mb-3.5">
+      <div class="search-shell flex items-center rounded-full pl-4 pr-1.5 py-1.5">
+        <i data-lucide="search" class="w-4 h-4 shrink-0 mr-2.5" style="color: var(--ink-subtle);"></i>
+        <input
+          id="trainSearchInput"
+          type="text"
+          autocomplete="off"
+          placeholder="Train number or name (12625, 20634)"
+          class="w-full bg-transparent text-[13.5px] outline-none placeholder:text-[#9A9A95]"
+          style="color: var(--ink);"
+        />
+        <button id="searchClearBtn" type="button" class="hidden w-7 h-7 rounded-full items-center justify-center mr-1" style="color: var(--ink-muted);">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+        <button id="searchSubmitBtn" type="button" class="w-8 h-8 rounded-full shrink-0 flex items-center justify-center transition-transform active:scale-95" style="background: var(--ink); color: var(--surface-solid);">
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Autocomplete Dropdown -->
+      <div id="searchDropdown" class="hidden absolute left-0 right-0 mt-2 rounded-2xl p-1.5 z-30 shadow-2xl" style="background: var(--surface-solid); border: 1px solid var(--border-strong);"></div>
+    </div>
+
+    <!-- Journey Start Date Pills -->
+    <div class="flex items-center justify-between gap-2 mb-5">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="datePills">
+        <button type="button" data-date="yesterday" class="date-pill px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all whitespace-nowrap">Dec 17 · Yesterday</button>
+        <button type="button" data-date="today" class="date-pill px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all whitespace-nowrap">Dec 18 · Today</button>
+        <button type="button" data-date="tomorrow" class="date-pill px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-all whitespace-nowrap">Dec 19 · Tomorrow</button>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main id="mainContent">
+
+      <!-- VIEW 1: TRACK (Hero + Bento Strip + Timeline) -->
+      <section id="viewTrack" class="space-y-4">
+
+        <!-- Obsidian Hero Live Card -->
+        <div class="hero-card p-5 sm:p-6">
+          <div class="flex items-start justify-between gap-3 mb-5">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="heroTrainNo" class="mono text-[12px] font-semibold tracking-wide px-2.5 py-0.5 rounded-full bg-white/10 text-white border border-white/10">12625</span>
+                <span id="heroRouteCodes" class="mono text-[11.5px]" style="color: var(--hero-muted);">TVC → NDLS</span>
+              </div>
+              <h2 id="heroTrainName" class="text-[21px] font-bold mt-2 leading-snug text-white">Kerala SF Express</h2>
+            </div>
+            <div id="heroStatusPill" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] font-semibold bg-white text-[#111113] shadow-sm">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#FF5B22] live-pulse"></span>
+              <span>+16m late</span>
+            </div>
+          </div>
+
+          <!-- Big Crisp Metric Row -->
+          <div class="flex items-end justify-between gap-3 pb-5 border-b border-white/10">
+            <div>
+              <p id="heroPrimaryLabel" class="mono text-[10px] uppercase tracking-[0.12em] font-medium" style="color: var(--hero-muted);">Next Stop · Expected</p>
+              <div class="flex items-baseline gap-2.5 mt-1.5">
+                <span id="heroBigTime" class="display text-[44px] font-light tracking-[-0.04em] leading-none tnum text-white">21:56</span>
+                <span id="heroNextStation" class="text-[14px] font-medium text-white/90">Tiruppur (TUP)</span>
+              </div>
+              <p id="heroSubStatus" class="text-[12px] mt-2" style="color: var(--hero-muted);">Departed Coimbatore Jn (CBE) · 24 km ahead</p>
+            </div>
+            <button id="refreshBtn" type="button" class="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-medium bg-white/10 hover:bg-white/15 border border-white/10 text-white/90 inline-flex items-center gap-1.5 transition-colors">
+              <i data-lucide="refresh-cw" class="w-3 h-3" id="refreshIcon"></i>
+              <span id="lastUpdatedText">Just now</span>
+            </button>
+          </div>
+
+          <!-- Precision Horizontal Run Progress Track -->
+          <div class="pt-5 pb-5">
+            <div class="relative flex items-center justify-between">
+              <div class="absolute left-0 right-0 h-[3px] bg-white/12 rounded-full" style="background: rgba(255,255,255,0.12);"></div>
+              <div id="heroProgressFill" class="absolute left-0 h-[3px] rounded-full transition-all duration-500" style="width: 15%; background: linear-gradient(90deg, #FFFFFF 0%, #FF5B22 100%);"></div>
+              <span class="relative z-10 w-2.5 h-2.5 rounded-full bg-white"></span>
+              <span id="heroMidDot" class="absolute z-20 w-3.5 h-3.5 rounded-full bg-[#FF5B22] ring-4 ring-[#FF5B22]/30 -translate-x-1/2 transition-all duration-500" style="left: 15%;"></span>
+              <span class="relative z-10 w-2.5 h-2.5 rounded-full bg-white/25"></span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] mt-2.5" style="color: var(--hero-muted);">
+              <span id="heroStartInfo" class="mono">TVC · 12:15</span>
+              <span id="heroDistInfo" class="mono text-white/85">452 / 3040 km</span>
+              <span id="heroEndInfo" class="mono">NDLS · 13:30</span>
+            </div>
+          </div>
+
+          <!-- Dual Action Pills inside Hero -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="jumpLiveBtn" type="button" class="py-2.5 px-3.5 rounded-full bg-white text-[#111113] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/90 active:scale-[0.98] transition-all">
+              <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+              <span>Locate Live</span>
+            </button>
+            <button id="quickSeatBtn" type="button" class="py-2.5 px-3.5 rounded-full text-white text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 border border-white/15 hover:bg-white/15 active:scale-[0.98] transition-all" style="background: rgba(255,255,255,0.08);">
+              <i data-lucide="armchair" class="w-3.5 h-3.5"></i>
+              <span>Seat Next to Me</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Micro Bento Glance Strip (3 Crisp Stat Tiles) -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="card px-3.5 py-3 rounded-[20px]">
+            <p class="mono text-[9.5px] uppercase tracking-wider" style="color: var(--ink-subtle);">Next PF</p>
+            <p id="bentoPlatform" class="display text-[19px] font-semibold mt-0.5 tnum">PF 2</p>
+          </div>
+          <div class="card px-3.5 py-3 rounded-[20px]">
+            <p class="mono text-[9.5px] uppercase tracking-wider" style="color: var(--ink-subtle);">Next Halt</p>
+            <p id="bentoHalt" class="display text-[19px] font-semibold mt-0.5 tnum">5 min</p>
+          </div>
+          <div class="card px-3.5 py-3 rounded-[20px]">
+            <p class="mono text-[9.5px] uppercase tracking-wider" style="color: var(--ink-subtle);">Remaining</p>
+            <p id="bentoRemaining" class="display text-[19px] font-semibold mt-0.5 tnum">2,588 km</p>
+          </div>
+        </div>
+
+        <!-- Timeline Controls -->
+        <div class="flex items-center justify-between px-1 pt-1">
+          <div>
+            <h3 class="text-[15px] font-bold">Route Timeline</h3>
+            <p class="text-[11.5px]" style="color: var(--ink-muted);">Tap any station for past arrival history</p>
+          </div>
+          <div class="inline-flex p-0.5 rounded-full" style="background: var(--surface); border: 1px solid var(--border);">
+            <button type="button" id="filterAllBtn" class="px-3 py-1 rounded-full text-[11.5px] font-medium transition-all">All</button>
+            <button type="button" id="filterUpcomingBtn" class="px-3 py-1 rounded-full text-[11.5px] font-medium transition-all">Upcoming</button>
+          </div>
+        </div>
+
+        <!-- Station Timeline Card -->
+        <div class="card overflow-hidden">
+          <!-- Column Legend -->
+          <div class="grid grid-cols-12 px-4 py-2.5 mono text-[10px] font-medium uppercase tracking-wider border-b" style="border-color: var(--border); color: var(--ink-subtle); background: var(--surface-soft);">
+            <div class="col-span-6">Station</div>
+            <div class="col-span-3 text-right">Usual</div>
+            <div class="col-span-3 text-right">Expected</div>
+          </div>
+
+          <!-- Timeline Rows -->
+          <div id="timelineList" class="divide-y" style="border-color: var(--border);"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: SEAT NEXT TO ME (Coach Occupancy) -->
+      <section id="viewSeats" class="hidden space-y-4">
+        <div class="card p-5">
+          <div class="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-[18px] font-bold">Seat Next to Me</h2>
+              <p class="text-[12px] mt-0.5" style="color: var(--ink-muted);">See when adjacent seats are boarded or empty</p>
+            </div>
+            <span id="chartStatusBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">Chart Prepared</span>
+          </div>
+
+          <!-- Coach + Seat Number Controls -->
+          <div class="grid grid-cols-2 gap-2.5 mb-4">
+            <div class="soft-box p-3">
+              <label for="coachSelect" class="block mono text-[9.5px] uppercase tracking-wider font-medium mb-1" style="color: var(--ink-muted);">Coach</label>
+              <select id="coachSelect" class="w-full bg-transparent text-[14px] font-semibold outline-none cursor-pointer" style="color: var(--ink);"></select>
+            </div>
+            <div class="soft-box p-3">
+              <label for="seatInput" class="block mono text-[9.5px] uppercase tracking-wider font-medium mb-1" style="color: var(--ink-muted);">Your Seat / Berth</label>
+              <div class="flex items-center justify-between gap-2">
+                <button id="seatMinusBtn" type="button" class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-medium transition-transform active:scale-90" style="background: var(--surface-solid); border: 1px solid var(--border); color: var(--ink);">−</button>
+                <input id="seatInput" type="number" min="1" max="72" value="24" class="w-12 text-center bg-transparent mono text-[16px] font-semibold outline-none" style="color: var(--ink);" />
+                <button id="seatPlusBtn" type="button" class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-medium transition-transform active:scale-90" style="background: var(--surface-solid); border: 1px solid var(--border); color: var(--ink);">+</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Chart Pending State (for Tomorrow) -->
+          <div id="chartPendingBox" class="hidden soft-box p-6 text-center">
+            <div class="w-11 h-11 rounded-2xl mx-auto mb-3 flex items-center justify-center" style="background: var(--surface-solid); border: 1px solid var(--border);">
+              <i data-lucide="clock" class="w-4 h-4" style="color: var(--accent);"></i>
+            </div>
+            <h3 class="text-[15px] font-bold">Reservation chart not prepared yet</h3>
+            <p class="text-[12px] mt-1.5 leading-relaxed" style="color: var(--ink-muted);">
+              Indian Railways publishes berth-level occupancy roughly 4 hours before origin departure. Switch to <strong>Today</strong> or <strong>Yesterday</strong> to preview seat occupancy.
+            </p>
+            <button id="switchTodayChartBtn" type="button" class="mt-4 px-4 py-2 rounded-full text-[12px] font-semibold" style="background: var(--ink); color: var(--surface-solid);">
+              Preview Today's Chart
+            </button>
+          </div>
+
+          <!-- Active Bay Diagram -->
+          <div id="bayContainer">
+            <div class="flex items-center justify-between mb-2.5">
+              <span id="bayLabel" class="text-[12.5px] font-semibold">Bay 3 · Berths 17–24</span>
+              <span class="text-[11px]" style="color: var(--ink-muted);">Tap any seat to inspect</span>
+            </div>
+
+            <!-- Bay Grid -->
+            <div id="bayDiagram" class="soft-box p-3.5"></div>
+
+            <!-- Minimal Legend -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3.5 text-[11px]" style="color: var(--ink-muted);">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--ink);"></span> Your seat</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--ok);"></span> Empty now</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--ink-subtle);"></span> Occupied now</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ring-2 ring-[#FF5B22] bg-transparent"></span> Inspecting</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inspected Seat Occupancy Timeline Card -->
+        <div id="seatInspectorCard" class="card p-5">
+          <div class="flex items-start justify-between gap-3 pb-4 border-b" style="border-color: var(--border);">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="inspectedSeatTitle" class="text-[16px] font-bold">Berth 23 · Side Lower</span>
+                <span id="inspectedSeatNowBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Empty Now</span>
+              </div>
+              <p id="inspectedSeatSummary" class="text-[12.5px] mt-1.5" style="color: var(--ink-muted);">Vacant until Erode Jn (~22:46)</p>
+            </div>
+            <span id="inspectedCoachPill" class="mono text-[11.5px] font-semibold px-2.5 py-1 rounded-full shrink-0" style="background: var(--surface-soft); border: 1px solid var(--border); color: var(--ink);">B3</span>
+          </div>
+
+          <div class="pt-4">
+            <p class="mono text-[10px] uppercase tracking-wider font-medium mb-3" style="color: var(--ink-subtle);">Station-to-Station Occupancy</p>
+            <div id="seatSegmentsList" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: RECENT / QUICK SWITCH -->
+      <section id="viewRecent" class="hidden space-y-4">
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <div>
+              <h2 class="text-[17px] font-bold">Recent & Sample Trains</h2>
+              <p class="text-[12px]" style="color: var(--ink-muted);">Stored locally in your browser · No account</p>
+            </div>
+          </div>
+          <div id="recentTrainsList" class="space-y-2.5"></div>
+        </div>
+
+        <div class="card p-5">
+          <h3 class="text-[14px] font-bold mb-1.5">About this UI Prototype</h3>
+          <p class="text-[12.5px] leading-relaxed" style="color: var(--ink-muted);">
+            Schedules and station averages are grounded in real Indian Railways routes (<strong>12625 Kerala SF Express</strong> and <strong>20634 Vande Bharat Express</strong>). Live positions, 7-day station arrival logs, and seat chart segments are simulated here for UI exploration before wiring up NTES &amp; IRCTC Online Charts in Antigravity.
+          </p>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Floating Frosted Pill Bottom Navigation -->
+  <nav class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+    <div class="floating-nav rounded-full p-1.5 flex items-center gap-1">
+      <button type="button" data-nav="track" class="nav-pill px-4 py-2 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all">
+        <i data-lucide="route" class="w-3.5 h-3.5"></i>
+        <span>Track</span>
+      </button>
+      <button type="button" data-nav="seats" class="nav-pill px-4 py-2 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all">
+        <i data-lucide="armchair" class="w-3.5 h-3.5"></i>
+        <span>Seats</span>
+      </button>
+      <button type="button" data-nav="recent" class="nav-pill px-4 py-2 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-all">
+        <i data-lucide="history" class="w-3.5 h-3.5"></i>
+        <span>Trains</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Slide-Over Sheet: Station Arrival History -->
+  <div id="historySheet" class="sheet-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[4px] p-0 sm:p-4">
+    <div class="sheet-panel w-full max-w-md rounded-t-[30px] sm:rounded-[30px] max-h-[86vh] overflow-y-auto p-5 sm:p-6 shadow-2xl" style="background: var(--surface-solid); border: 1px solid var(--border-strong);">
+      <div class="w-10 h-1 rounded-full mx-auto mb-4 sm:hidden" style="background: var(--border-strong);"></div>
+
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="histStationCode" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background: var(--surface-soft); border: 1px solid var(--border); color: var(--ink);">KTYM</span>
+            <span id="histTrainTag" class="text-[11.5px]" style="color: var(--ink-muted);">12625 · Kerala SF Express</span>
+          </div>
+          <h3 id="histStationName" class="text-[20px] font-bold mt-1.5">Kottayam</h3>
+        </div>
+        <button id="closeHistoryBtn" type="button" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Summary Stat Pair -->
+      <div class="grid grid-cols-2 gap-2.5 mb-4">
+        <div class="soft-box p-3.5">
+          <p class="mono text-[10px] uppercase tracking-wider font-medium" style="color: var(--ink-muted);">Usual Arrival</p>
+          <p id="histScheduledTime" class="display text-[28px] font-light tracking-tight mt-1 tnum">14:55</p>
+          <p id="histPlatformInfo" class="text-[11px] mt-0.5" style="color: var(--ink-subtle);">Usually Platform 1</p>
+        </div>
+        <div class="soft-box p-3.5">
+          <p class="mono text-[10px] uppercase tracking-wider font-medium" style="color: var(--ink-muted);">Average Delay</p>
+          <p id="histAvgDelay" class="display text-[28px] font-light tracking-tight mt-1 tnum" style="color: var(--accent);">+29m</p>
+          <p id="histOnTimeRate" class="text-[11px] mt-0.5" style="color: var(--ink-subtle);">On time 28% of runs</p>
+        </div>
+      </div>
+
+      <!-- Minimal Vertical Bar Sparkline -->
+      <div class="soft-box p-4 mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-[11.5px] font-semibold" style="color: var(--ink-muted);">Last 7 Runs · Delay (mins)</span>
+          <span class="mono text-[10px] uppercase tracking-wider" style="color: var(--ink-subtle);">Sample</span>
+        </div>
+        <div id="histBarChart" class="flex items-end justify-between gap-2 h-24 pt-2"></div>
+      </div>
+
+      <!-- Past 7 Arrivals List -->
+      <div>
+        <p class="mono text-[10px] uppercase tracking-wider font-medium mb-2.5" style="color: var(--ink-subtle);">Previous Arrivals</p>
+        <div id="histRunsList" class="divide-y rounded-2xl overflow-hidden border" style="border-color: var(--border);"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-[12.5px] font-medium shadow-xl pointer-events-none opacity-0 transition-opacity duration-200" style="background: var(--ink); color: var(--surface-solid);"></div>
+
+  <script>
+    // =========================================================================
+    // GROUNDED INDIAN RAILWAYS DATASET (Schedules & Avg Delays from Tool Output)
+    // =========================================================================
+    const TRAINS = {
+      '12625': {
+        number: '12625',
+        name: 'Kerala SF Express',
+        origin: 'TVC',
+        destination: 'NDLS',
+        totalKm: 3040,
+        classes: ['2A', '3A', '3E', 'SL'],
+        coaches: [
+          { code: 'B3', cls: '3A', type: 'sleeper8', maxSeats: 72, label: 'B3 · 3AC' },
+          { code: 'S4', cls: 'SL', type: 'sleeper8', maxSeats: 72, label: 'S4 · Sleeper' },
+          { code: 'A1', cls: '2A', type: 'sleeper6', maxSeats: 48, label: 'A1 · 2AC' }
+        ],
+        defaultCoach: 'B3',
+        defaultSeat: 24,
+        stops: [
+          { code: 'TVC', name: 'Trivandrum Cntl', km: 0, arr: '12:15', dep: '12:15', halt: 0, pf: '3', day: 1, avgDelay: 0 },
+          { code: 'VAK', name: 'Varkala Sivagiri', km: 41, arr: '12:51', dep: '12:52', halt: 1, pf: '1', day: 1, avgDelay: 16 },
+          { code: 'QLN', name: 'Kollam Jn', km: 65, arr: '13:15', dep: '13:18', halt: 3, pf: '2', day: 1, avgDelay: 22 },
+          { code: 'KYJ', name: 'Kayankulam Jn', km: 106, arr: '13:51', dep: '13:53', halt: 2, pf: '2', day: 1, avgDelay: 24 },
+          { code: 'MVLK', name: 'Mavelikara', km: 114, arr: '14:02', dep: '14:03', halt: 1, pf: '2', day: 1, avgDelay: 26 },
+          { code: 'CNGR', name: 'Chengannur', km: 126, arr: '14:15', dep: '14:17', halt: 2, pf: '3', day: 1, avgDelay: 29 },
+          { code: 'TRVL', name: 'Tiruvalla', km: 135, arr: '14:26', dep: '14:27', halt: 1, pf: '2', day: 1, avgDelay: 30 },
+          { code: 'CGY', name: 'Changanaseri', km: 143, arr: '14:35', dep: '14:36', halt: 1, pf: '2', day: 1, avgDelay: 30 },
+          { code: 'KTYM', name: 'Kottayam', km: 161, arr: '14:55', dep: '15:00', halt: 5, pf: '1', day: 1, avgDelay: 29 },
+          { code: 'VARD', name: 'Vaikom Road', km: 186, arr: '15:23', dep: '15:24', halt: 1, pf: '3', day: 1, avgDelay: 32 },
+          { code: 'ERN', name: 'Ernakulam Town', km: 223, arr: '16:05', dep: '16:10', halt: 5, pf: '1', day: 1, avgDelay: 31 },
+          { code: 'AWY', name: 'Aluva', km: 240, arr: '16:30', dep: '16:32', halt: 2, pf: '3', day: 1, avgDelay: 32 },
+          { code: 'TCR', name: 'Thrissur', km: 295, arr: '17:27', dep: '17:30', halt: 3, pf: '2', day: 1, avgDelay: 41 },
+          { code: 'OTP', name: 'Ottappalam', km: 340, arr: '18:44', dep: '18:45', halt: 1, pf: '1', day: 1, avgDelay: 40 },
+          { code: 'PGT', name: 'Palakkad Jn', km: 372, arr: '19:12', dep: '19:15', halt: 3, pf: '4', day: 1, avgDelay: 42 },
+          { code: 'CBE', name: 'Coimbatore Jn', km: 426, arr: '20:50', dep: '20:55', halt: 5, pf: '3', day: 1, avgDelay: 37 },
+          { code: 'TUP', name: 'Tiruppur', km: 476, arr: '21:40', dep: '21:45', halt: 5, pf: '2', day: 1, avgDelay: 48 },
+          { code: 'ED', name: 'Erode Jn', km: 527, arr: '22:30', dep: '22:40', halt: 10, pf: '1', day: 1, avgDelay: 53 },
+          { code: 'SA', name: 'Salem Jn', km: 589, arr: '23:30', dep: '23:35', halt: 5, pf: '5', day: 1, avgDelay: 47 },
+          { code: 'JTJ', name: 'Jolarpettai', km: 709, arr: '01:30', dep: '01:35', halt: 5, pf: '2', day: 2, avgDelay: 37 },
+          { code: 'KPD', name: 'Katpadi Jn', km: 793, arr: '02:50', dep: '02:55', halt: 5, pf: '4', day: 2, avgDelay: 34 },
+          { code: 'BZA', name: 'Vijayawada Jn', km: 1283, arr: '10:45', dep: '10:55', halt: 10, pf: '9', day: 2, avgDelay: 15 },
+          { code: 'NGP', name: 'Nagpur', km: 1944, arr: '21:10', dep: '21:15', halt: 5, pf: '1', day: 2, avgDelay: 59 },
+          { code: 'BPL', name: 'Bhopal Jn', km: 2339, arr: '03:45', dep: '03:55', halt: 10, pf: '2', day: 3, avgDelay: 84 },
+          { code: 'NDLS', name: 'New Delhi', km: 3040, arr: '13:30', dep: '13:30', halt: 0, pf: '7', day: 3, avgDelay: 160 }
+        ],
+        runs: {
+          yesterday: { status: 'live', currentIdx: 22, delayMin: 44, kmCovered: 1902, subStatus: 'Approaching Nagpur (NGP) · 42 km ahead', chartReady: true },
+          today:     { status: 'live', currentIdx: 16, delayMin: 16, kmCovered: 452,  subStatus: 'Departed Coimbatore Jn (CBE) · 24 km ahead', chartReady: true },
+          tomorrow:  { status: 'scheduled', currentIdx: 0, delayMin: 0, kmCovered: 0, subStatus: 'Scheduled to depart Trivandrum Cntl at 12:15', chartReady: false }
+        }
+      },
+      '20634': {
+        number: '20634',
+        name: 'TVC–KGQ Vande Bharat',
+        origin: 'TVC',
+        destination: 'KGQ',
+        totalKm: 588,
+        classes: ['CC', 'EC'],
+        coaches: [
+          { code: 'C4', cls: 'CC', type: 'chair5', maxSeats: 78, label: 'C4 · Chair Car' },
+          { code: 'C7', cls: 'CC', type: 'chair5', maxSeats: 78, label: 'C7 · Chair Car' },
+          { code: 'E1', cls: 'EC', type: 'chair4', maxSeats: 52, label: 'E1 · Exec Chair' }
+        ],
+        defaultCoach: 'C4',
+        defaultSeat: 18,
+        stops: [
+          { code: 'TVC', name: 'Trivandrum Cntl', km: 0, arr: '05:15', dep: '05:15', halt: 0, pf: '1', day: 1, avgDelay: 0 },
+          { code: 'QLN', name: 'Kollam Jn', km: 65, arr: '06:03', dep: '06:05', halt: 2, pf: '1', day: 1, avgDelay: 4 },
+          { code: 'CNGR', name: 'Chengannur', km: 126, arr: '06:53', dep: '06:55', halt: 2, pf: '1', day: 1, avgDelay: 5 },
+          { code: 'KTYM', name: 'Kottayam', km: 161, arr: '07:24', dep: '07:27', halt: 3, pf: '1', day: 1, avgDelay: 6 },
+          { code: 'ERN', name: 'Ernakulam Town', km: 223, arr: '08:25', dep: '08:28', halt: 3, pf: '1', day: 1, avgDelay: 8 },
+          { code: 'TCR', name: 'Thrissur', km: 295, arr: '09:30', dep: '09:33', halt: 3, pf: '2', day: 1, avgDelay: 9 },
+          { code: 'SRR', name: 'Shoranur Jn', km: 327, arr: '10:02', dep: '10:04', halt: 2, pf: '3', day: 1, avgDelay: 7 },
+          { code: 'CLT', name: 'Kozhikode', km: 413, arr: '11:03', dep: '11:05', halt: 2, pf: '1', day: 1, avgDelay: 6 },
+          { code: 'CAN', name: 'Kannur', km: 502, arr: '12:03', dep: '12:05', halt: 2, pf: '1', day: 1, avgDelay: 4 },
+          { code: 'KGQ', name: 'Kasaragod', km: 588, arr: '13:20', dep: '13:20', halt: 0, pf: '1', day: 1, avgDelay: 3 }
+        ],
+        runs: {
+          yesterday: { status: 'completed', currentIdx: 9, delayMin: 3, kmCovered: 588, subStatus: 'Arrived at Kasaragod (KGQ) · Journey completed', chartReady: true },
+          today:     { status: 'live', currentIdx: 5, delayMin: 6, kmCovered: 268, subStatus: 'Departed Ernakulam Town (ERN) · 27 km ahead', chartReady: true },
+          tomorrow:  { status: 'scheduled', currentIdx: 0, delayMin: 0, kmCovered: 0, subStatus: 'Scheduled to depart Trivandrum Cntl at 05:15', chartReady: false }
+        }
+      }
+    };
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    const state = {
+      trainNo: '12625',
+      dateKey: 'today',
+      activeNav: 'track',
+      stopFilter: 'all',
+      coach: 'B3',
+      seatNo: 24,
+      inspectedSeatNo: 23,
+      theme: 'light',
+      recentTrains: ['12625', '20634']
+    };
+
+    try {
+      const savedTheme = localStorage.getItem('railpulse_theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') state.theme = savedTheme;
+      const savedRecent = JSON.parse(localStorage.getItem('railpulse_recent') || 'null');
+      if (Array.isArray(savedRecent) && savedRecent.length) state.recentTrains = savedRecent;
+    } catch (_) {}
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function addMinutes(timeStr, mins) {
+      const [h, m] = timeStr.split(':').map(Number);
+      const total = (h * 60 + m + mins + 1440) % 1440;
+      const nh = String(Math.floor(total / 60)).padStart(2, '0');
+      const nm = String(total % 60).padStart(2, '0');
+      return `${nh}:${nm}`;
+    }
+
+    function getBerthType(seatNo, coachType) {
+      if (coachType === 'sleeper8') {
+        const mod = ((seatNo - 1) % 8) + 1;
+        const map = { 1: 'LB', 2: 'MB', 3: 'UB', 4: 'LB', 5: 'MB', 6: 'UB', 7: 'SL', 8: 'SU' };
+        const full = { LB: 'Lower Berth', MB: 'Middle Berth', UB: 'Upper Berth', SL: 'Side Lower', SU: 'Side Upper' };
+        return { short: map[mod], full: full[map[mod]] };
+      }
+      if (coachType === 'sleeper6') {
+        const mod = ((seatNo - 1) % 6) + 1;
+        const map = { 1: 'LB', 2: 'UB', 3: 'LB', 4: 'UB', 5: 'SL', 6: 'SU' };
+        const full = { LB: 'Lower Berth', UB: 'Upper Berth', SL: 'Side Lower', SU: 'Side Upper' };
+        return { short: map[mod], full: full[map[mod]] };
+      }
+      if (coachType === 'chair5') {
+        const mod = ((seatNo - 1) % 5) + 1;
+        const map = { 1: 'W', 2: 'M', 3: 'A', 4: 'A', 5: 'W' };
+        const full = { W: 'Window Seat', M: 'Middle Seat', A: 'Aisle Seat' };
+        return { short: map[mod], full: full[map[mod]] };
+      }
+      const mod = ((seatNo - 1) % 4) + 1;
+      const map = { 1: 'W', 2: 'A', 3: 'A', 4: 'W' };
+      const full = { W: 'Window Seat', A: 'Aisle Seat' };
+      return { short: map[mod], full: full[map[mod]] };
+    }
+
+    function getSeatSegments(train, run, coachCode, seatNo) {
+      const stops = train.stops;
+      const maxIdx = stops.length - 1;
+      const hash = (coachCode.charCodeAt(0) * 31 + seatNo * 17 + (train.number === '12625' ? 7 : 13)) % 5;
+
+      const s0 = 0;
+      const s1 = Math.min(8, Math.floor(maxIdx * 0.3));
+      const s2 = Math.min(10, Math.floor(maxIdx * 0.45));
+      const s3 = Math.min(15, Math.floor(maxIdx * 0.65));
+      const s4 = Math.min(18, Math.floor(maxIdx * 0.82));
+
+      const patterns = [
+        [
+          { fromIdx: s0, toIdx: s2, occupied: true },
+          { fromIdx: s2, toIdx: s3, occupied: false },
+          { fromIdx: s3, toIdx: maxIdx, occupied: true }
+        ],
+        [
+          { fromIdx: s0, toIdx: s1, occupied: false },
+          { fromIdx: s1, toIdx: s4, occupied: true },
+          { fromIdx: s4, toIdx: maxIdx, occupied: false }
+        ],
+        [
+          { fromIdx: s0, toIdx: s3, occupied: true },
+          { fromIdx: s3, toIdx: maxIdx, occupied: false }
+        ],
+        [
+          { fromIdx: s0, toIdx: maxIdx, occupied: true }
+        ],
+        [
+          { fromIdx: s0, toIdx: s2, occupied: false },
+          { fromIdx: s2, toIdx: s4, occupied: true },
+          { fromIdx: s4, toIdx: maxIdx, occupied: false }
+        ]
+      ];
+
+      const raw = patterns[hash];
+      return raw.map(seg => {
+        const fromStop = stops[seg.fromIdx];
+        const toStop = stops[seg.toIdx];
+        const isCurrent = run.currentIdx >= seg.fromIdx && run.currentIdx <= seg.toIdx;
+        return {
+          ...seg,
+          fromStop,
+          toStop,
+          boardEta: addMinutes(fromStop.dep, run.delayMin),
+          alighEta: addMinutes(toStop.arr, run.delayMin),
+          isCurrent
+        };
+      });
+    }
+
+    function isSeatOccupiedNow(train, run, coachCode, seatNo) {
+      const segs = getSeatSegments(train, run, coachCode, seatNo);
+      const cur = segs.find(s => s.isCurrent) || segs[0];
+      return cur.occupied;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.opacity = '1';
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => { t.style.opacity = '0'; }, 2100);
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      const icon = document.getElementById('themeIcon');
+      icon.setAttribute('data-lucide', state.theme === 'dark' ? 'sun' : 'moon');
+      lucide.createIcons();
+    }
+
+    function renderDatePills() {
+      document.querySelectorAll('.date-pill').forEach(btn => {
+        const active = btn.dataset.date === state.dateKey;
+        if (active) {
+          btn.style.background = 'var(--ink)';
+          btn.style.color = 'var(--surface-solid)';
+          btn.style.border = '1px solid var(--ink)';
+          btn.style.boxShadow = '0 4px 12px -4px rgba(0,0,0,0.28)';
+        } else {
+          btn.style.background = 'var(--surface)';
+          btn.style.color = 'var(--ink-muted)';
+          btn.style.border = '1px solid var(--border)';
+          btn.style.boxShadow = 'none';
+        }
+      });
+    }
+
+    function renderNav() {
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        const active = btn.dataset.nav === state.activeNav;
+        if (active) {
+          btn.style.background = 'var(--ink)';
+          btn.style.color = 'var(--surface-solid)';
+        } else {
+          btn.style.background = 'transparent';
+          btn.style.color = 'var(--ink-muted)';
+        }
+      });
+      document.getElementById('viewTrack').classList.toggle('hidden', state.activeNav !== 'track');
+      document.getElementById('viewSeats').classList.toggle('hidden', state.activeNav !== 'seats');
+      document.getElementById('viewRecent').classList.toggle('hidden', state.activeNav !== 'recent');
+    }
+
+    function renderHero() {
+      const train = TRAINS[state.trainNo];
+      const run = train.runs[state.dateKey];
+      const nextStop = train.stops[run.currentIdx];
+
+      document.getElementById('heroTrainNo').textContent = train.number;
+      document.getElementById('heroRouteCodes').textContent = `${train.origin} → ${train.destination}`;
+      document.getElementById('heroTrainName').textContent = train.name;
+
+      const statusPill = document.getElementById('heroStatusPill');
+      if (run.status === 'live') {
+        const lateText = run.delayMin > 0 ? `+${run.delayMin}m late` : 'On time';
+        const dotColor = run.delayMin > 5 ? '#FF5B22' : '#16A34A';
+        statusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full live-pulse" style="background:${dotColor};"></span><span>${lateText}</span>`;
+        document.getElementById('heroPrimaryLabel').textContent = 'Next Stop · Expected';
+        document.getElementById('heroBigTime').textContent = addMinutes(nextStop.arr, run.delayMin);
+        document.getElementById('heroNextStation').textContent = `${nextStop.name} (${nextStop.code})`;
+      } else if (run.status === 'completed') {
+        statusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#16A34A]"></span><span>Arrived</span>`;
+        document.getElementById('heroPrimaryLabel').textContent = 'Final Arrival';
+        document.getElementById('heroBigTime').textContent = addMinutes(nextStop.arr, run.delayMin);
+        document.getElementById('heroNextStation').textContent = `${nextStop.name} (${nextStop.code})`;
+      } else {
+        statusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#767672]"></span><span>Scheduled</span>`;
+        document.getElementById('heroPrimaryLabel').textContent = 'Scheduled Departure';
+        document.getElementById('heroBigTime').textContent = nextStop.dep;
+        document.getElementById('heroNextStation').textContent = `${nextStop.name} (${nextStop.code})`;
+      }
+
+      document.getElementById('heroSubStatus').textContent = run.subStatus;
+      const pct = Math.max(4, Math.min(98, Math.round((run.kmCovered / train.totalKm) * 100)));
+      document.getElementById('heroProgressFill').style.width = `${pct}%`;
+      document.getElementById('heroMidDot').style.left = `${pct}%`;
+      document.getElementById('heroStartInfo').textContent = `${train.origin} · ${train.stops[0].dep}`;
+      document.getElementById('heroDistInfo').textContent = `${run.kmCovered} / ${train.totalKm} km`;
+      document.getElementById('heroEndInfo').textContent = `${train.destination} · ${train.stops[train.stops.length - 1].arr}`;
+
+      // Update Micro Bento Glance Strip
+      document.getElementById('bentoPlatform').textContent = `PF ${nextStop.pf}`;
+      document.getElementById('bentoHalt').textContent = nextStop.halt > 0 ? `${nextStop.halt} min` : (run.currentIdx === 0 ? 'Origin' : 'End');
+      const rem = Math.max(0, train.totalKm - run.kmCovered);
+      document.getElementById('bentoRemaining').textContent = `${rem.toLocaleString()} km`;
+    }
+
+    function renderTimeline() {
+      const train = TRAINS[state.trainNo];
+      const run = train.runs[state.dateKey];
+      const list = document.getElementById('timelineList');
+
+      const allBtn = document.getElementById('filterAllBtn');
+      const upBtn = document.getElementById('filterUpcomingBtn');
+      if (state.stopFilter === 'all') {
+        allBtn.style.background = 'var(--ink)'; allBtn.style.color = 'var(--surface-solid)';
+        upBtn.style.background = 'transparent'; upBtn.style.color = 'var(--ink-muted)';
+      } else {
+        upBtn.style.background = 'var(--ink)'; upBtn.style.color = 'var(--surface-solid)';
+        allBtn.style.background = 'transparent'; allBtn.style.color = 'var(--ink-muted)';
+      }
+
+      const stopsToRender = train.stops
+        .map((s, idx) => ({ ...s, idx }))
+        .filter(s => state.stopFilter === 'all' || s.idx >= run.currentIdx);
+
+      list.innerHTML = stopsToRender.map((stop, renderIdx) => {
+        const isPassed = run.status === 'completed' || (run.status === 'live' && stop.idx < run.currentIdx);
+        const isCurrent = run.status === 'live' && stop.idx === run.currentIdx;
+        const stationDelay = run.status === 'scheduled'
+          ? 0
+          : Math.max(0, run.delayMin + ((stop.idx % 3) - 1) * (stop.idx === 0 ? 0 : 2));
+        const expectedTime = stop.idx === 0 ? addMinutes(stop.dep, stationDelay) : addMinutes(stop.arr, stationDelay);
+        const usualTime = stop.idx === 0 ? stop.dep : stop.arr;
+
+        let delayBadge = '';
+        if (run.status === 'scheduled') {
+          delayBadge = `<span class="text-[10.5px]" style="color: var(--ink-subtle);">On schedule</span>`;
+        } else if (stationDelay <= 2) {
+          delayBadge = `<span class="text-[10.5px] font-semibold" style="color: var(--ok);">On time</span>`;
+        } else {
+          delayBadge = `<span class="mono text-[10.5px] font-semibold" style="color: var(--accent);">+${stationDelay}m</span>`;
+        }
+
+        const dotHtml = isCurrent
+          ? `<span class="w-3 h-3 rounded-full live-pulse shrink-0" style="background: var(--accent);"></span>`
+          : isPassed
+            ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(--ink);"></span>`
+            : `<span class="w-2.5 h-2.5 rounded-full shrink-0 border-2" style="border-color: var(--border-strong); background: var(--surface-solid);"></span>`;
+
+        const isLast = renderIdx === stopsToRender.length - 1;
+        const lineColor = isPassed ? 'var(--ink)' : 'var(--border)';
+
+        return `
+          <button
+            type="button"
+            data-station-code="${stop.code}"
+            ${isCurrent ? 'id="currentLiveRow"' : ''}
+            class="station-row w-full text-left grid grid-cols-12 items-center px-4 py-3.5 relative cursor-pointer"
+            style="${isCurrent ? 'background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent);' : ''}"
+          >
+            <div class="col-span-6 flex items-center gap-3 pr-2">
+              <div class="relative flex flex-col items-center self-stretch justify-center">
+                ${renderIdx > 0 ? `<span class="absolute top-[-14px] bottom-1/2 w-[1.5px]" style="background:${isPassed || isCurrent ? 'var(--ink)' : 'var(--border)'};"></span>` : ''}
+                ${dotHtml}
+                ${!isLast ? `<span class="absolute top-1/2 bottom-[-14px] w-[1.5px]" style="background:${lineColor};"></span>` : ''}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[13.5px] font-semibold truncate" style="color: ${isPassed ? 'var(--ink-muted)' : 'var(--ink)'};">${stop.name}</span>
+                </div>
+                <div class="flex items-center gap-1.5 mt-0.5 text-[11px]" style="color: var(--ink-subtle);">
+                  <span class="mono font-medium">${stop.code}</span>
+                  <span>·</span>
+                  <span>${stop.km} km</span>
+                  <span>·</span>
+                  <span>PF ${stop.pf}</span>
+                  ${stop.day > 1 ? `<span>· D${stop.day}</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="col-span-3 text-right pr-2">
+              <div class="mono text-[12.5px]" style="color: var(--ink-muted);">${usualTime}</div>
+              <div class="text-[10.5px] mt-0.5" style="color: var(--ink-subtle);">${stop.halt > 0 ? `${stop.halt}m halt` : (stop.idx === 0 ? 'Origin' : 'End')}</div>
+            </div>
+
+            <div class="col-span-3 text-right flex items-center justify-end gap-1.5">
+              <div>
+                <div class="mono text-[13.5px] font-semibold" style="color: ${isPassed ? 'var(--ink-muted)' : 'var(--ink)'};">${expectedTime}</div>
+                <div class="mt-0.5">${delayBadge}</div>
+              </div>
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0" style="color: var(--ink-subtle);"></i>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-station-code]').forEach(btn => {
+        btn.addEventListener('click', () => openHistorySheet(btn.dataset.stationCode));
+      });
+      lucide.createIcons();
+    }
+
+    function openHistorySheet(stationCode) {
+      const train = TRAINS[state.trainNo];
+      const stop = train.stops.find(s => s.code === stationCode);
+      if (!stop) return;
+
+      document.getElementById('histStationCode').textContent = stop.code;
+      document.getElementById('histTrainTag').textContent = `${train.number} · ${train.name}`;
+      document.getElementById('histStationName').textContent = stop.name;
+      document.getElementById('histScheduledTime').textContent = stop.arr;
+      document.getElementById('histPlatformInfo').textContent = `Usually Platform ${stop.pf} · ${stop.km} km`;
+      document.getElementById('histAvgDelay').textContent = stop.avgDelay === 0 ? 'On time' : `+${stop.avgDelay}m`;
+
+      const base = stop.avgDelay;
+      const offsets = [-8, 4, -3, 11, -5, 2, -1];
+      const dates = ['Dec 11', 'Dec 12', 'Dec 13', 'Dec 14', 'Dec 15', 'Dec 16', 'Dec 17'];
+      const history = dates.map((d, i) => {
+        const delay = base === 0 ? (i % 3 === 0 ? 2 : 0) : Math.max(0, base + offsets[i]);
+        return { date: d, delay, actual: addMinutes(stop.arr, delay) };
+      });
+
+      const onTimeCount = history.filter(h => h.delay <= 5).length;
+      const pct = Math.round((onTimeCount / history.length) * 100);
+      document.getElementById('histOnTimeRate').textContent = `On time ${pct}% of last 7 runs`;
+
+      const maxDelay = Math.max(15, ...history.map(h => h.delay));
+      const chart = document.getElementById('histBarChart');
+      chart.innerHTML = history.map(h => {
+        const hPct = Math.max(12, Math.round((h.delay / maxDelay) * 100));
+        const barColor = h.delay <= 5 ? 'var(--ok)' : (h.delay > base + 5 ? 'var(--accent)' : 'var(--ink)');
+        return `
+          <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+            <span class="mono text-[10px]" style="color: var(--ink-muted);">${h.delay}m</span>
+            <div class="w-full max-w-[14px] rounded-full transition-all" style="height: ${hPct}%; background: ${barColor};"></div>
+            <span class="mono text-[10px]" style="color: var(--ink-subtle);">${h.date.split(' ')[1]}</span>
+          </div>
+        `;
+      }).join('');
+
+      const runsList = document.getElementById('histRunsList');
+      runsList.innerHTML = [...history].reverse().map(h => `
+        <div class="flex items-center justify-between px-3.5 py-2.5 text-[12.5px]" style="background: var(--surface-solid);">
+          <span class="font-medium">${h.date}, 2026</span>
+          <div class="flex items-center gap-3">
+            <span class="mono font-semibold">${h.actual}</span>
+            <span class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background: ${h.delay <= 5 ? 'var(--ok-soft)' : 'var(--accent-soft)'}; color: ${h.delay <= 5 ? 'var(--ok)' : 'var(--accent)'};">
+              ${h.delay <= 5 ? 'On time' : `+${h.delay}m`}
+            </span>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('historySheet').classList.add('open');
+    }
+
+    function closeHistorySheet() {
+      document.getElementById('historySheet').classList.remove('open');
+    }
+
+    function renderSeatsView() {
+      const train = TRAINS[state.trainNo];
+      const run = train.runs[state.dateKey];
+      const coachObj = train.coaches.find(c => c.code === state.coach) || train.coaches[0];
+      state.coach = coachObj.code;
+
+      const coachSelect = document.getElementById('coachSelect');
+      coachSelect.innerHTML = train.coaches.map(c =>
+        `<option value="${c.code}" ${c.code === state.coach ? 'selected' : ''}>${c.label}</option>`
+      ).join('');
+
+      const seatInput = document.getElementById('seatInput');
+      seatInput.max = coachObj.maxSeats;
+      state.seatNo = Math.max(1, Math.min(coachObj.maxSeats, state.seatNo));
+      seatInput.value = state.seatNo;
+
+      const badge = document.getElementById('chartStatusBadge');
+      const pendingBox = document.getElementById('chartPendingBox');
+      const bayContainer = document.getElementById('bayContainer');
+      const inspectorCard = document.getElementById('seatInspectorCard');
+
+      if (!run.chartReady) {
+        badge.textContent = 'Chart Pending';
+        badge.style.background = 'var(--accent-soft)';
+        badge.style.color = 'var(--accent)';
+        pendingBox.classList.remove('hidden');
+        bayContainer.classList.add('hidden');
+        inspectorCard.classList.add('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      badge.textContent = 'Chart Prepared';
+      badge.style.background = 'var(--ok-soft)';
+      badge.style.color = 'var(--ok)';
+      pendingBox.classList.add('hidden');
+      bayContainer.classList.remove('hidden');
+      inspectorCard.classList.remove('hidden');
+
+      const groupSize = coachObj.type === 'sleeper8' ? 8 : (coachObj.type === 'sleeper6' ? 6 : (coachObj.type === 'chair5' ? 5 : 4));
+      const bayIndex = Math.floor((state.seatNo - 1) / groupSize);
+      const startSeat = bayIndex * groupSize + 1;
+      const endSeat = Math.min(coachObj.maxSeats, startSeat + groupSize - 1);
+
+      const baySeats = [];
+      for (let s = startSeat; s <= endSeat; s++) baySeats.push(s);
+
+      if (!baySeats.includes(state.inspectedSeatNo) || state.inspectedSeatNo === state.seatNo) {
+        const neighbor = baySeats.find(s => s !== state.seatNo) || state.seatNo;
+        state.inspectedSeatNo = neighbor;
+      }
+
+      const unitWord = coachObj.type.startsWith('sleeper') ? `Bay ${bayIndex + 1} · Berths ${startSeat}–${endSeat}` : `Row ${bayIndex + 1} · Seats ${startSeat}–${endSeat}`;
+      document.getElementById('bayLabel').textContent = unitWord;
+
+      const renderSeatTile = (s) => {
+        if (!s || s > coachObj.maxSeats) return `<div></div>`;
+        const bType = getBerthType(s, coachObj.type);
+        const isMine = s === state.seatNo;
+        const isInspected = s === state.inspectedSeatNo;
+        const occ = isSeatOccupiedNow(train, run, state.coach, s);
+
+        let bg = occ ? 'var(--surface-hover)' : 'var(--surface-solid)';
+        let color = 'var(--ink)';
+        let border = occ ? '1px solid var(--border)' : '1px solid var(--ok)';
+        if (isMine) {
+          bg = 'var(--ink)';
+          color = 'var(--surface-solid)';
+          border = '1px solid var(--ink)';
+        }
+        const ring = isInspected ? 'box-shadow: 0 0 0 2px var(--accent);' : '';
+        const dotColor = isMine ? 'var(--surface-solid)' : (occ ? 'var(--ink-subtle)' : 'var(--ok)');
+
+        return `
+          <button
+            type="button"
+            data-inspect-seat="${s}"
+            class="seat-tile rounded-2xl p-2.5 text-left flex flex-col justify-between min-h-[62px] cursor-pointer"
+            style="background:${bg}; color:${color}; border:${border}; ${ring}"
+          >
+            <div class="flex items-center justify-between w-full">
+              <span class="mono text-[13px] font-semibold">${s}</span>
+              <span class="w-2 h-2 rounded-full" style="background:${dotColor};"></span>
+            </div>
+            <div class="flex items-center justify-between w-full mt-1.5">
+              <span class="text-[10.5px] font-medium opacity-75">${bType.short}</span>
+              <span class="text-[9.5px] opacity-65">${isMine ? 'You' : (occ ? 'Busy' : 'Free')}</span>
+            </div>
+          </button>
+        `;
+      };
+
+      const bayDiagram = document.getElementById('bayDiagram');
+      if (coachObj.type === 'sleeper8') {
+        bayDiagram.innerHTML = `
+          <div class="grid grid-cols-12 gap-2 items-stretch">
+            <div class="col-span-8 space-y-2">
+              <div class="grid grid-cols-3 gap-2">
+                ${renderSeatTile(startSeat)}
+                ${renderSeatTile(startSeat + 1)}
+                ${renderSeatTile(startSeat + 2)}
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                ${renderSeatTile(startSeat + 3)}
+                ${renderSeatTile(startSeat + 4)}
+                ${renderSeatTile(startSeat + 5)}
+              </div>
+            </div>
+            <div class="col-span-1 flex items-center justify-center">
+              <span class="mono text-[9px] uppercase tracking-widest -rotate-90" style="color: var(--ink-subtle);">Aisle</span>
+            </div>
+            <div class="col-span-3 flex flex-col justify-between gap-2">
+              ${renderSeatTile(startSeat + 6)}
+              ${renderSeatTile(startSeat + 7)}
+            </div>
+          </div>
+        `;
+      } else if (coachObj.type === 'sleeper6') {
+        bayDiagram.innerHTML = `
+          <div class="grid grid-cols-12 gap-2 items-stretch">
+            <div class="col-span-8 space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                ${renderSeatTile(startSeat)}
+                ${renderSeatTile(startSeat + 1)}
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                ${renderSeatTile(startSeat + 2)}
+                ${renderSeatTile(startSeat + 3)}
+              </div>
+            </div>
+            <div class="col-span-1 flex items-center justify-center">
+              <span class="mono text-[9px] uppercase tracking-widest -rotate-90" style="color: var(--ink-subtle);">Aisle</span>
+            </div>
+            <div class="col-span-3 flex flex-col justify-between gap-2">
+              ${renderSeatTile(startSeat + 4)}
+              ${renderSeatTile(startSeat + 5)}
+            </div>
+          </div>
+        `;
+      } else if (coachObj.type === 'chair5') {
+        bayDiagram.innerHTML = `
+          <div class="grid grid-cols-12 gap-2 items-center">
+            <div class="col-span-7 grid grid-cols-3 gap-2">
+              ${renderSeatTile(startSeat)}
+              ${renderSeatTile(startSeat + 1)}
+              ${renderSeatTile(startSeat + 2)}
+            </div>
+            <div class="col-span-1 flex items-center justify-center">
+              <span class="mono text-[9px] uppercase tracking-widest -rotate-90" style="color: var(--ink-subtle);">Aisle</span>
+            </div>
+            <div class="col-span-4 grid grid-cols-2 gap-2">
+              ${renderSeatTile(startSeat + 3)}
+              ${renderSeatTile(startSeat + 4)}
+            </div>
+          </div>
+        `;
+      } else {
+        bayDiagram.innerHTML = `
+          <div class="grid grid-cols-11 gap-2 items-center">
+            <div class="col-span-5 grid grid-cols-2 gap-2">
+              ${renderSeatTile(startSeat)}
+              ${renderSeatTile(startSeat + 1)}
+            </div>
+            <div class="col-span-1 flex items-center justify-center">
+              <span class="mono text-[9px] uppercase tracking-widest -rotate-90" style="color: var(--ink-subtle);">Aisle</span>
+            </div>
+            <div class="col-span-5 grid grid-cols-2 gap-2">
+              ${renderSeatTile(startSeat + 2)}
+              ${renderSeatTile(startSeat + 3)}
+            </div>
+          </div>
+        `;
+      }
+
+      bayDiagram.querySelectorAll('[data-inspect-seat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.inspectedSeatNo = Number(btn.dataset.inspectSeat);
+          renderSeatsView();
+        });
+      });
+
+      const inspType = getBerthType(state.inspectedSeatNo, coachObj.type);
+      const segs = getSeatSegments(train, run, state.coach, state.inspectedSeatNo);
+      const currentSeg = segs.find(s => s.isCurrent) || segs[0];
+      const isMine = state.inspectedSeatNo === state.seatNo;
+
+      document.getElementById('inspectedSeatTitle').textContent =
+        `${coachObj.type.startsWith('sleeper') ? 'Berth' : 'Seat'} ${state.inspectedSeatNo} · ${inspType.full}${isMine ? ' (Yours)' : ''}`;
+      document.getElementById('inspectedCoachPill').textContent = `${state.coach} · ${coachObj.cls}`;
+
+      const nowBadge = document.getElementById('inspectedSeatNowBadge');
+      if (currentSeg.occupied) {
+        nowBadge.textContent = 'Occupied Now';
+        nowBadge.style.background = 'var(--accent-soft)';
+        nowBadge.style.color = 'var(--accent)';
+        document.getElementById('inspectedSeatSummary').textContent =
+          `Passenger gets off at ${currentSeg.toStop.name} (${currentSeg.toStop.code}) · ~${currentSeg.alighEta}`;
+      } else {
+        nowBadge.textContent = 'Empty Now';
+        nowBadge.style.background = 'var(--ok-soft)';
+        nowBadge.style.color = 'var(--ok)';
+        const nextOcc = segs.find(s => s.fromIdx >= currentSeg.toIdx && s.occupied);
+        document.getElementById('inspectedSeatSummary').textContent = nextOcc
+          ? `Next passenger boards at ${nextOcc.fromStop.name} (${nextOcc.fromStop.code}) · ~${nextOcc.boardEta}`
+          : `Empty for the rest of the journey until ${train.destination}`;
+      }
+
+      document.getElementById('seatSegmentsList').innerHTML = segs.map(seg => `
+        <div class="rounded-2xl p-3.5 flex items-center justify-between gap-3 border" style="background: ${seg.isCurrent ? 'var(--surface-soft)' : 'var(--surface-solid)'}; border-color: ${seg.isCurrent ? 'var(--ink)' : 'var(--border)'};">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background: ${seg.occupied ? 'var(--accent)' : 'var(--ok)'};"></span>
+              <span class="mono text-[13px] font-semibold truncate">${seg.fromStop.code} → ${seg.toStop.code}</span>
+              ${seg.isCurrent ? `<span class="mono text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md" style="background: var(--ink); color: var(--surface-solid);">NOW</span>` : ''}
+            </div>
+            <p class="text-[11.5px] mt-0.5 truncate" style="color: var(--ink-muted);">
+              ${seg.fromStop.name} to ${seg.toStop.name}
+            </p>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[11.5px] font-semibold" style="color: ${seg.occupied ? 'var(--accent)' : 'var(--ok)'};">
+              ${seg.occupied ? 'Occupied' : 'Vacant'}
+            </div>
+            <div class="mono text-[11px] mt-0.5" style="color: var(--ink-subtle);">
+              ${seg.boardEta}–${seg.alighEta}
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function renderRecentView() {
+      const container = document.getElementById('recentTrainsList');
+      container.innerHTML = Object.values(TRAINS).map(t => {
+        const active = t.number === state.trainNo;
+        const run = t.runs[state.dateKey];
+        return `
+          <button type="button" data-pick-train="${t.number}" class="w-full text-left p-4 rounded-2xl border flex items-center justify-between gap-3 transition-all hover:opacity-90" style="background: ${active ? 'var(--surface-soft)' : 'var(--surface-solid)'}; border-color: ${active ? 'var(--ink)' : 'var(--border)'};">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="mono text-[11.5px] font-semibold px-2 py-0.5 rounded-full" style="background: var(--ink); color: var(--surface-solid);">${t.number}</span>
+                <span class="mono text-[11px]" style="color: var(--ink-muted);">${t.origin} → ${t.destination}</span>
+              </div>
+              <div class="text-[14.5px] font-bold mt-1.5">${t.name}</div>
+              <div class="text-[11.5px] mt-0.5" style="color: var(--ink-muted);">${t.classes.join(' · ')} · ${t.totalKm} km</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="mono text-[11.5px] font-semibold" style="color: ${run.delayMin > 5 ? 'var(--accent)' : 'var(--ok)'};">
+                ${run.status === 'scheduled' ? 'Scheduled' : (run.delayMin > 0 ? `+${run.delayMin}m` : 'On time')}
+              </div>
+              <i data-lucide="arrow-up-right" class="w-4 h-4 ml-auto mt-1" style="color: var(--ink-subtle);"></i>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-pick-train]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectTrain(btn.dataset.pickTrain);
+          state.activeNav = 'track';
+          renderAll();
+        });
+      });
+      lucide.createIcons();
+    }
+
+    function selectTrain(trainNo) {
+      if (!TRAINS[trainNo]) return;
+      state.trainNo = trainNo;
+      const t = TRAINS[trainNo];
+      state.coach = t.defaultCoach;
+      state.seatNo = t.defaultSeat;
+      state.inspectedSeatNo = t.defaultSeat - 1;
+      state.recentTrains = [trainNo, ...state.recentTrains.filter(n => n !== trainNo)].slice(0, 5);
+      try { localStorage.setItem('railpulse_recent', JSON.stringify(state.recentTrains)); } catch (_) {}
+      document.getElementById('trainSearchInput').value = '';
+      document.getElementById('searchDropdown').classList.add('hidden');
+      document.getElementById('searchClearBtn').classList.add('hidden');
+      renderAll();
+    }
+
+    function renderAll() {
+      applyTheme();
+      renderDatePills();
+      renderNav();
+      renderHero();
+      renderTimeline();
+      renderSeatsView();
+      renderRecentView();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('railpulse_theme', state.theme); } catch (_) {}
+      applyTheme();
+    });
+
+    document.getElementById('shareBtn').addEventListener('click', () => {
+      const shareText = `https://railpulse.app/train/${state.trainNo}?date=${state.dateKey}&coach=${state.coach}&seat=${state.seatNo}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareText).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = shareText;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      showToast(`Copied link for #${state.trainNo}`);
+    });
+
+    document.querySelectorAll('.date-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.dateKey = btn.dataset.date;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.nav-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeNav = btn.dataset.nav;
+        renderNav();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    document.getElementById('quickSeatBtn').addEventListener('click', () => {
+      state.activeNav = 'seats';
+      renderNav();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    document.getElementById('switchTodayChartBtn').addEventListener('click', () => {
+      state.dateKey = 'today';
+      renderAll();
+    });
+
+    document.getElementById('jumpLiveBtn').addEventListener('click', () => {
+      const row = document.getElementById('currentLiveRow');
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        showToast('Showing full schedule for this run');
+      }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+        document.getElementById('lastUpdatedText').textContent = 'Updated now';
+        showToast('Live status refreshed');
+      }, 450);
+    });
+
+    document.getElementById('filterAllBtn').addEventListener('click', () => {
+      state.stopFilter = 'all';
+      renderTimeline();
+    });
+
+    document.getElementById('filterUpcomingBtn').addEventListener('click', () => {
+      state.stopFilter = 'upcoming';
+      renderTimeline();
+    });
+
+    document.getElementById('coachSelect').addEventListener('change', (e) => {
+      state.coach = e.target.value;
+      renderSeatsView();
+    });
+
+    document.getElementById('seatInput').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      if (!isNaN(val) && val >= 1) {
+        state.seatNo = val;
+        renderSeatsView();
+      }
+    });
+
+    document.getElementById('seatMinusBtn').addEventListener('click', () => {
+      if (state.seatNo > 1) {
+        state.seatNo -= 1;
+        renderSeatsView();
+      }
+    });
+
+    document.getElementById('seatPlusBtn').addEventListener('click', () => {
+      const train = TRAINS[state.trainNo];
+      const coachObj = train.coaches.find(c => c.code === state.coach) || train.coaches[0];
+      if (state.seatNo < coachObj.maxSeats) {
+        state.seatNo += 1;
+        renderSeatsView();
+      }
+    });
+
+    const searchInput = document.getElementById('trainSearchInput');
+    const searchDropdown = document.getElementById('searchDropdown');
+    const searchClearBtn = document.getElementById('searchClearBtn');
+
+    function updateSearchDropdown(query) {
+      const q = query.trim().toLowerCase();
+      searchClearBtn.classList.toggle('hidden', !q);
+      searchClearBtn.classList.toggle('flex', !!q);
+
+      const matches = Object.values(TRAINS).filter(t =>
+        t.number.includes(q) ||
+        t.name.toLowerCase().includes(q) ||
+        t.stops.some(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
+      );
+
+      if (!matches.length) {
+        searchDropdown.innerHTML = `<div class="px-3.5 py-3 text-[12px]" style="color: var(--ink-muted);">Demo supports <strong>12625</strong> (Kerala SF) and <strong>20634</strong> (Vande Bharat).</div>`;
+      } else {
+        searchDropdown.innerHTML = matches.map(t => `
+          <button type="button" data-select-train="${t.number}" class="w-full text-left px-3.5 py-2.5 rounded-xl flex items-center justify-between hover:opacity-80 transition-opacity" style="background: transparent;">
+            <div>
+              <span class="mono text-[12px] font-semibold mr-2">${t.number}</span>
+              <span class="text-[13px] font-semibold">${t.name}</span>
+            </div>
+            <span class="mono text-[11px]" style="color: var(--ink-muted);">${t.origin} → ${t.destination}</span>
+          </button>
+        `).join('');
+        searchDropdown.querySelectorAll('[data-select-train]').forEach(btn => {
+          btn.addEventListener('click', () => selectTrain(btn.dataset.selectTrain));
+        });
+      }
+      searchDropdown.classList.remove('hidden');
+    }
+
+    searchInput.addEventListener('focus', () => updateSearchDropdown(searchInput.value));
+    searchInput.addEventListener('input', () => updateSearchDropdown(searchInput.value));
+    searchClearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      updateSearchDropdown('');
+      searchInput.focus();
+    });
+    document.getElementById('searchSubmitBtn').addEventListener('click', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      const match = Object.values(TRAINS).find(t => t.number.includes(q) || t.name.toLowerCase().includes(q));
+      if (match) selectTrain(match.number);
+      else updateSearchDropdown(q);
+    });
+    document.addEventListener('click', (e) => {
+      if (!searchInput.contains(e.target) && !searchDropdown.contains(e.target) && !document.getElementById('searchSubmitBtn').contains(e.target)) {
+        searchDropdown.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('closeHistoryBtn').addEventListener('click', closeHistorySheet);
+    document.getElementById('historySheet').addEventListener('click', (e) => {
+      if (e.target.id === 'historySheet') closeHistorySheet();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
