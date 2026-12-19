@@ -4,7 +4,7 @@ import { Copy, Mail, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const FEEDBACK_EMAIL = "boredimpala@gmail.com";
-const APP_VERSION_LABEL = "Beta 2 (0.3.0-beta.2)";
+const APP_VERSION_LABEL = "Beta 3 (0.4.0-beta.3)";
 
 interface FeedbackSheetProps {
   open: boolean;
@@ -41,8 +41,8 @@ export function FeedbackSheet({
 
   const subject =
     kind === "issue"
-      ? `RailPulse Beta 2 Issue — Train ${trainNo}`
-      : `RailPulse Beta 2 Feedback`;
+      ? `RailPulse Beta 3 Issue — Train ${trainNo}`
+      : `RailPulse Beta 3 Feedback`;
 
   const body = `${message.trim() || (kind === "issue" ? "Describe what went wrong:" : "Share your thoughts or feature ideas:")}\n\n---\n${contextLine}`;
   const mailtoUrl = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(

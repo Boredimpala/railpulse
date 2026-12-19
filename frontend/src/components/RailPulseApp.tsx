@@ -2,13 +2,13 @@
 
 import {
   Armchair,
-  History,
   MessageSquare,
   Moon,
   Route,
   Share2,
   Sun,
   TrainFront,
+  TrainTrack,
 } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -265,21 +265,9 @@ export function RailPulseApp() {
               <TrainFront className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[16px] font-bold leading-none">RailPulse</h1>
-                <span
-                  className="mono text-[9.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                  style={{
-                    background: "var(--surface)",
-                    border: "1px solid var(--border)",
-                    color: "var(--accent)",
-                  }}
-                >
-                  Beta 2
-                </span>
-              </div>
+              <h1 className="text-[16px] font-bold leading-none">RailPulse</h1>
               <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                Ad-free · Live Indian Railways
+                Open source
               </p>
             </div>
           </div>
@@ -417,7 +405,7 @@ export function RailPulseApp() {
           {[
             { id: "track" as NavTab, label: "Track", Icon: Route },
             { id: "seats" as NavTab, label: "Seats", Icon: Armchair },
-            { id: "recent" as NavTab, label: "Trains", Icon: History },
+            { id: "recent" as NavTab, label: "Trains", Icon: TrainTrack },
           ].map(({ id, label, Icon }) => {
             const active = activeNav === id;
             return (

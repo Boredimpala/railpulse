@@ -90,7 +90,7 @@ export function SplashScreen({ onShare }: SplashScreenProps) {
               color: "var(--accent)",
             }}
           >
-            Beta 2
+            Beta 3
           </span>
         </div>
 
@@ -104,7 +104,7 @@ export function SplashScreen({ onShare }: SplashScreenProps) {
               Track live trains, past station delays, and empty seats next to you—fast, open-source,
               and completely ad-free. Share it with friends, or send feedback to{" "}
               <a
-                href="mailto:boredimpala@gmail.com?subject=RailPulse%20Beta%202%20Feedback"
+                href="mailto:boredimpala@gmail.com?subject=RailPulse%20Beta%203%20Feedback"
                 className="font-medium underline underline-offset-2"
                 style={{ color: "var(--ink)" }}
               >

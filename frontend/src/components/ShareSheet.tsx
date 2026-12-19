@@ -14,7 +14,7 @@ interface ShareSheetProps {
 }
 
 const APP_SHARE_MESSAGE =
-  "Track live Indian Railways trains, past station delays, and empty seats next to you with RailPulse Beta 2 — fast, open-source, and completely ad-free. https://github.com/buildupgilbert/railpulse";
+  "Track live Indian Railways trains, past station delays, and empty seats next to you with RailPulse Beta 3 — fast, open-source, and completely ad-free. https://github.com/buildupgilbert/railpulse";
 
 export function buildLiveEtaMessage(trainNo: string, live: LiveTrainResponse | null): string {
   if (!live) {

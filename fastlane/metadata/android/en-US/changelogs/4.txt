@@ -1,0 +1,4 @@
+Beta 3 (0.4.0-beta.3)
+- Cleaner minimal header ("Open source" subheading, version tucked into About/Feedback).
+- Distinct TrainTrack icon for the Trains tab with an airy Between Stations finder.
+- Android adaptive launcher icon and F-Droid 512x512 icon now match the exact in-app monochrome RailPulse train logo.
