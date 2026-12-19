@@ -15,6 +15,8 @@ export interface SearchResponse {
   results: TrainSearchResult[];
   cached: boolean;
   cache_ttl_remaining: number;
+  offline?: boolean;
+  synced_at?: number;
 }
 
 export interface LiveStation {
@@ -69,6 +71,8 @@ export interface LiveTrainResponse {
   stations: LiveStation[];
   cached: boolean;
   cache_ttl_remaining: number;
+  offline?: boolean;
+  synced_at?: number;
 }
 
 export interface StationArrivalRecord {
@@ -126,6 +130,9 @@ export interface SeatChartResponse {
   train_no: string;
   train_name: string | null;
   run_date: string;
+  chart_date?: string | null;
+  retried_previous_date?: boolean;
+  origin_departure_time?: string | null;
   train_start_date?: string;
   source?: string;
   source_name?: string;
@@ -155,6 +162,8 @@ export interface SeatChartResponse {
   provider: string;
   cached: boolean;
   cache_ttl_remaining: number;
+  offline?: boolean;
+  synced_at?: number;
 }
 
 export interface RecentTrain {

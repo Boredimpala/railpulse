@@ -1,0 +1,12 @@
+RailPulse is a minimal, open-source, completely ad-free Indian Railways live train tracker.
+
+Features:
+- Live train running status, expected arrivals, platform numbers, and delay badges straight from NTES.
+- Full offline search across 5,200+ trains and 10,700+ stations, including direct "Trains Between Stations" lookup.
+- Station arrival delay history with a clean sparkline and on-time percentage.
+- Interactive coach bay diagram powered by IRCTC Online Charts showing occupied and vacant berths for every segment, plus an "Empty Seat for My Stretch" filter.
+- Minimal monochrome Coach Position strip (LOCO, GEN, S1..B3..A1).
+- One-tap Live ETA share for WhatsApp, SMS, or family chats.
+- Dark and light themes, zero ads, zero tracking, zero login required.
+
+Disclaimer: RailPulse is an independent open-source project and is not affiliated with Indian Railways, IRCTC, or CRIS.

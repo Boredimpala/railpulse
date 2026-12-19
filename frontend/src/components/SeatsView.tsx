@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Clock, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Clock, Loader2, RefreshCw, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { fetchSeatChart } from "@/lib/api";
 import type {
@@ -19,6 +19,7 @@ import {
   getCoachLayoutKind,
   toTitleCase,
 } from "@/lib/utils";
+import { CoachPositionStrip } from "./CoachPositionStrip";
 
 interface SeatsViewProps {
   trainNo: string;
@@ -114,6 +115,41 @@ function getSeatOccupiedNow(berth: BerthInfo | undefined, live: LiveTrainRespons
   return !berth.has_vacant_segment;
 }
 
+/** Check if a berth is 100% vacant across the entire [fromCode -> toCode) stretch. */
+function isBerthFreeForStretch(
+  berth: BerthInfo,
+  fromCode: string,
+  toCode: string,
+  stationIndex: Map<string, number>
+): boolean {
+  const fromIdx = stationIndex.get(fromCode.toUpperCase());
+  const toIdx = stationIndex.get(toCode.toUpperCase());
+  if (fromIdx === undefined || toIdx === undefined || toIdx <= fromIdx) return false;
+
+  // Map every station-pair step covered by vacant segments
+  const vacantRanges: Array<[number, number]> = [];
+  for (const seg of berth.segments) {
+    if (seg.occupied) continue;
+    const sf = stationIndex.get(seg.from_code.toUpperCase());
+    const st = stationIndex.get(seg.to_code.toUpperCase());
+    if (sf !== undefined && st !== undefined && st > sf) {
+      vacantRanges.push([sf, st]);
+    }
+  }
+  if (vacantRanges.length === 0) return false;
+  vacantRanges.sort((a, b) => a[0] - b[0]);
+
+  // Sweep from fromIdx to toIdx verifying contiguous coverage with zero occupied gaps
+  let cursor = fromIdx;
+  for (const [start, end] of vacantRanges) {
+    if (end <= cursor) continue;
+    if (start > cursor) return false;
+    cursor = Math.max(cursor, end);
+    if (cursor >= toIdx) return true;
+  }
+  return cursor >= toIdx;
+}
+
 export function SeatsView({
   trainNo,
   date,
@@ -131,11 +167,15 @@ export function SeatsView({
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [inspectedSeatNo, setInspectedSeatNo] = useState<number>(Math.max(1, seatNo - 1));
+  const [stretchFrom, setStretchFrom] = useState<string>("");
+  const [stretchTo, setStretchTo] = useState<string>("");
 
-  // Clear cached coach list when switching train or date
+  // Clear cached coach list and stretch filter when switching train or date
   useEffect(() => {
     setKnownCoaches([]);
     setChart(null);
+    setStretchFrom("");
+    setStretchTo("");
   }, [trainNo, date]);
 
   useEffect(() => {
@@ -180,6 +220,51 @@ export function SeatsView({
     "3A";
   const layoutKind = getCoachLayoutKind(selectedClass);
   const isSleeper = layoutKind.startsWith("sleeper");
+
+  // Ordered station list for the "Empty Seat for My Stretch" filter
+  const routeStops = useMemo<Array<{ code: string; name: string }>>(() => {
+    if (live && live.stations.length >= 2) {
+      return live.stations.map((s) => ({
+        code: s.station_code.toUpperCase(),
+        name: toTitleCase(s.station_name),
+      }));
+    }
+    const map = new Map<string, string>();
+    for (const b of berths) {
+      for (const seg of b.segments) {
+        if (seg.from_code && !map.has(seg.from_code.toUpperCase())) {
+          map.set(seg.from_code.toUpperCase(), toTitleCase(seg.from_name));
+        }
+        if (seg.to_code && !map.has(seg.to_code.toUpperCase())) {
+          map.set(seg.to_code.toUpperCase(), toTitleCase(seg.to_name));
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
+  }, [live, berths]);
+
+  const stationIndexMap = useMemo(() => {
+    const m = new Map<string, number>();
+    routeStops.forEach((s, idx) => m.set(s.code, idx));
+    return m;
+  }, [routeStops]);
+
+  const stretchActive =
+    Boolean(stretchFrom) &&
+    Boolean(stretchTo) &&
+    (stationIndexMap.get(stretchTo) ?? -1) > (stationIndexMap.get(stretchFrom) ?? 9999);
+
+  const freeStretchBerths = useMemo(() => {
+    if (!stretchActive) return [];
+    return berths.filter((b) =>
+      isBerthFreeForStretch(b, stretchFrom, stretchTo, stationIndexMap)
+    );
+  }, [stretchActive, berths, stretchFrom, stretchTo, stationIndexMap]);
+
+  const freeStretchSet = useMemo(
+    () => new Set(freeStretchBerths.map((b) => b.berth_no)),
+    [freeStretchBerths]
+  );
 
   const berthMap = useMemo(() => {
     const map = new Map<number, BerthInfo>();
@@ -237,21 +322,34 @@ export function SeatsView({
 
     const mine = s === safeSeatNo;
     const inspected = s === (inspectedBerth?.berth_no ?? inspectedSeatNo);
+    const matchesStretch = stretchActive && freeStretchSet.has(s);
     const occ = getSeatOccupiedNow(berth, live);
 
     const bg = mine
       ? "var(--ink)"
-      : occ
-        ? "var(--surface-hover)"
-        : "var(--surface-solid)";
+      : matchesStretch
+        ? "var(--ok-soft)"
+        : occ
+          ? "var(--surface-hover)"
+          : "var(--surface-solid)";
     const color = mine ? "var(--surface-solid)" : "var(--ink)";
     const border = mine
       ? "1px solid var(--ink)"
-      : occ
-        ? "1px solid var(--border)"
-        : "1px solid var(--ok)";
-    const ring = inspected ? "0 0 0 2px var(--accent)" : undefined;
-    const dotColor = mine ? "var(--surface-solid)" : occ ? "var(--ink-subtle)" : "var(--ok)";
+      : matchesStretch
+        ? "1.5px solid var(--ok)"
+        : occ
+          ? "1px solid var(--border)"
+          : "1px solid var(--ok)";
+    const ring = inspected
+      ? "0 0 0 2px var(--accent)"
+      : matchesStretch
+        ? "0 0 0 1px var(--ok)"
+        : undefined;
+    const dotColor = mine
+      ? "var(--surface-solid)"
+      : matchesStretch || !occ
+        ? "var(--ok)"
+        : "var(--ink-subtle)";
 
     return (
       <button
@@ -270,7 +368,7 @@ export function SeatsView({
             {berth.berth_type}
           </span>
           <span className="text-[8.5px] sm:text-[9.5px] opacity-65 leading-none whitespace-nowrap">
-            {mine ? "You" : occ ? "Busy" : "Free"}
+            {mine ? "You" : matchesStretch ? "Free" : occ ? "Busy" : "Free"}
           </span>
         </div>
       </button>
@@ -415,6 +513,19 @@ export function SeatsView({
             {badgeText}
           </span>
         </div>
+
+        {/* Coach Position Strip */}
+        {(coaches.length > 0 || (live?.coach_position?.length ?? 0) > 0) && (
+          <div className="mb-4">
+            <CoachPositionStrip
+              coachOrder={live?.coach_position}
+              bookableCoaches={coaches}
+              selectedCoach={selectedCoachName}
+              onSelectCoach={onCoachChange}
+              label="Coach Position"
+            />
+          </div>
+        )}
 
         {/* Coach + Seat Number Controls */}
         <div className="grid grid-cols-2 gap-2.5 mb-4">
@@ -579,6 +690,148 @@ export function SeatsView({
           </div>
         ) : (
           <div>
+            {/* Empty Seat for My Stretch Filter */}
+            {routeStops.length >= 2 && (
+              <div className="soft-box p-3 mb-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="mono text-[9.5px] uppercase tracking-wider font-medium"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Empty Seat for My Stretch
+                  </span>
+                  {stretchActive ? (
+                    <span
+                      className="mono text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1"
+                      style={
+                        freeStretchBerths.length > 0
+                          ? { background: "var(--ok-soft)", color: "var(--ok)" }
+                          : { background: "var(--accent-soft)", color: "var(--accent)" }
+                      }
+                    >
+                      {freeStretchBerths.length}{" "}
+                      {isSleeper ? "berth" : "seat"}
+                      {freeStretchBerths.length === 1 ? "" : "s"} free · {stretchFrom} →{" "}
+                      {stretchTo}
+                    </span>
+                  ) : (
+                    (stretchFrom || stretchTo) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStretchFrom("");
+                          setStretchTo("");
+                        }}
+                        className="text-[10.5px] inline-flex items-center gap-0.5 cursor-pointer"
+                        style={{ color: "var(--ink-muted)" }}
+                      >
+                        <X className="w-3 h-3" /> Clear
+                      </button>
+                    )
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={stretchFrom}
+                    onChange={(e) => {
+                      const nextFrom = e.target.value;
+                      setStretchFrom(nextFrom);
+                      const fi = stationIndexMap.get(nextFrom) ?? -1;
+                      const ti = stationIndexMap.get(stretchTo) ?? -1;
+                      if (stretchTo && ti <= fi) setStretchTo("");
+                    }}
+                    className="w-full rounded-xl px-2.5 py-1.5 text-[12px] font-medium outline-none cursor-pointer truncate"
+                    style={{
+                      background: "var(--surface-solid)",
+                      border: "1px solid var(--border)",
+                      color: "var(--ink)",
+                    }}
+                    aria-label="Stretch from station"
+                  >
+                    <option value="">From station</option>
+                    {routeStops.slice(0, -1).map((s) => (
+                      <option
+                        key={s.code}
+                        value={s.code}
+                        style={{ background: "var(--surface-solid)", color: "var(--ink)" }}
+                      >
+                        {s.code} · {s.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={stretchTo}
+                    onChange={(e) => setStretchTo(e.target.value)}
+                    disabled={!stretchFrom}
+                    className="w-full rounded-xl px-2.5 py-1.5 text-[12px] font-medium outline-none cursor-pointer truncate disabled:opacity-50"
+                    style={{
+                      background: "var(--surface-solid)",
+                      border: "1px solid var(--border)",
+                      color: "var(--ink)",
+                    }}
+                    aria-label="Stretch to station"
+                  >
+                    <option value="">To station</option>
+                    {routeStops
+                      .filter((_, idx) => {
+                        const fi = stationIndexMap.get(stretchFrom) ?? -1;
+                        return fi >= 0 && idx > fi;
+                      })
+                      .map((s) => (
+                        <option
+                          key={s.code}
+                          value={s.code}
+                          style={{ background: "var(--surface-solid)", color: "var(--ink)" }}
+                        >
+                          {s.code} · {s.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                {stretchActive && freeStretchBerths.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                    {freeStretchBerths.slice(0, 24).map((b) => (
+                      <button
+                        key={b.berth_no}
+                        type="button"
+                        onClick={() => {
+                          onSeatChange(b.berth_no);
+                          setInspectedSeatNo(b.berth_no);
+                        }}
+                        className="mono text-[10.5px] font-semibold px-2.5 py-1 rounded-full shrink-0 cursor-pointer active:scale-95"
+                        style={{
+                          background:
+                            inspectedSeatNo === b.berth_no ? "var(--ok)" : "var(--surface-solid)",
+                          color:
+                            inspectedSeatNo === b.berth_no ? "#FFFFFF" : "var(--ok)",
+                          border: "1px solid var(--ok)",
+                        }}
+                      >
+                        #{b.berth_no} {b.berth_type}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {stretchActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStretchFrom("");
+                      setStretchTo("");
+                    }}
+                    className="text-[10.5px] font-medium cursor-pointer"
+                    style={{ color: "var(--ink-muted)" }}
+                  >
+                    Clear stretch filter
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="flex items-center justify-between mb-2.5 gap-2">
               <span className="text-[12.5px] font-semibold">{unitLabel}</span>
               <span className="text-[11px]" style={{ color: "var(--ink-muted)" }}>

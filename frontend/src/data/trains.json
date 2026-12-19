@@ -1,0 +1,182 @@
+[
+  {
+    "train_no": "12625",
+    "train_name": "KERALA SF EXP",
+    "type": "SUF",
+    "source": "TVC",
+    "source_name": "THIRUVANANTHAPURAM CENTRAL",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12626",
+    "train_name": "KERALA SF EXP",
+    "type": "SUF",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "TVC",
+    "destination_name": "THIRUVANANTHAPURAM CENTRAL"
+  },
+  {
+    "train_no": "20634",
+    "train_name": "TVC KGQ VANDE BHARAT",
+    "type": "VNDB",
+    "source": "TVC",
+    "source_name": "THIRUVANANTHAPURAM CENTRAL",
+    "destination": "KGQ",
+    "destination_name": "KASARAGOD"
+  },
+  {
+    "train_no": "20633",
+    "train_name": "KGQ TVC VANDE BHARAT",
+    "type": "VNDB",
+    "source": "KGQ",
+    "source_name": "KASARAGOD",
+    "destination": "TVC",
+    "destination_name": "THIRUVANANTHAPURAM CENTRAL"
+  },
+  {
+    "train_no": "12951",
+    "train_name": "MMCT TEJAS RAJDHANI",
+    "type": "RAJ",
+    "source": "MMCT",
+    "source_name": "MUMBAI CENTRAL",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12952",
+    "train_name": "NDLS TEJAS RAJDHANI",
+    "type": "RAJ",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "MMCT",
+    "destination_name": "MUMBAI CENTRAL"
+  },
+  {
+    "train_no": "12301",
+    "train_name": "HOWRAH RAJDHANI",
+    "type": "RAJ",
+    "source": "HWH",
+    "source_name": "HOWRAH JN",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12302",
+    "train_name": "HOWRAH RAJDHANI",
+    "type": "RAJ",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "HWH",
+    "destination_name": "HOWRAH JN"
+  },
+  {
+    "train_no": "12007",
+    "train_name": "SHATABDI EXP",
+    "type": "SHT",
+    "source": "MAS",
+    "source_name": "MGR CHENNAI CENTRAL",
+    "destination": "MYS",
+    "destination_name": "MYSURU JN"
+  },
+  {
+    "train_no": "12008",
+    "train_name": "SHATABDI EXP",
+    "type": "SHT",
+    "source": "MYS",
+    "source_name": "MYSURU JN",
+    "destination": "MAS",
+    "destination_name": "MGR CHENNAI CENTRAL"
+  },
+  {
+    "train_no": "22436",
+    "train_name": "VANDE BHARAT EXP",
+    "type": "VNDB",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "BSB",
+    "destination_name": "VARANASI JN"
+  },
+  {
+    "train_no": "22435",
+    "train_name": "VANDE BHARAT EXP",
+    "type": "VNDB",
+    "source": "BSB",
+    "source_name": "VARANASI JN",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12621",
+    "train_name": "TAMIL NADU EXP",
+    "type": "SUF",
+    "source": "MAS",
+    "source_name": "MGR CHENNAI CENTRAL",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12622",
+    "train_name": "TAMIL NADU EXP",
+    "type": "SUF",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "MAS",
+    "destination_name": "MGR CHENNAI CENTRAL"
+  },
+  {
+    "train_no": "12723",
+    "train_name": "TELANGANA EXP",
+    "type": "SUF",
+    "source": "HYB",
+    "source_name": "HYDERABAD DECCAN",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12627",
+    "train_name": "KARNATAKA EXP",
+    "type": "SUF",
+    "source": "SBC",
+    "source_name": "KSR BENGALURU",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  },
+  {
+    "train_no": "12628",
+    "train_name": "KARNATAKA EXP",
+    "type": "SUF",
+    "source": "NDLS",
+    "source_name": "NEW DELHI",
+    "destination": "SBC",
+    "destination_name": "KSR BENGALURU"
+  },
+  {
+    "train_no": "12839",
+    "train_name": "HOWRAH MAIL",
+    "type": "SUF",
+    "source": "MAS",
+    "source_name": "MGR CHENNAI CENTRAL",
+    "destination": "HWH",
+    "destination_name": "HOWRAH JN"
+  },
+  {
+    "train_no": "12903",
+    "train_name": "GOLDEN TEMPLE ML",
+    "type": "SUF",
+    "source": "MMCT",
+    "source_name": "MUMBAI CENTRAL",
+    "destination": "ASR",
+    "destination_name": "AMRITSAR JN"
+  },
+  {
+    "train_no": "12423",
+    "train_name": "DBRT RAJDHANI EXP",
+    "type": "RAJ",
+    "source": "DBRG",
+    "source_name": "DIBRUGARH",
+    "destination": "NDLS",
+    "destination_name": "NEW DELHI"
+  }
+]

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, MessageSquare } from "lucide-react";
 import type { RecentTrain } from "@/lib/types";
 import { toTitleCase } from "@/lib/utils";
 
@@ -32,12 +32,14 @@ interface RecentTrainsViewProps {
   activeTrainNo: string;
   recentTrains: RecentTrain[];
   onPickTrain: (trainNo: string) => void;
+  onOpenFeedback: () => void;
 }
 
 export function RecentTrainsView({
   activeTrainNo,
   recentTrains,
   onPickTrain,
+  onOpenFeedback,
 }: RecentTrainsViewProps) {
   const merged = [...recentTrains];
   for (const qp of QUICK_PICKS) {
@@ -90,12 +92,43 @@ export function RecentTrainsView({
         </div>
       </div>
 
-      <div className="card p-5">
-        <h3 className="text-[14px] font-bold mb-1.5">About RailPulse</h3>
-        <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
-          Open-source, ad-free Indian Railways live tracker powered by NTES live status, local
-          SQLite station arrival logging, and IRCTC&apos;s public online reservation charts. No
-          login, no tracking, no clutter.
+      <button
+        type="button"
+        onClick={onOpenFeedback}
+        className="card p-5 w-full text-left flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+            style={{ background: "var(--surface-soft)", border: "1px solid var(--border)" }}
+          >
+            <MessageSquare className="w-4 h-4" style={{ color: "var(--accent)" }} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-[14.5px] font-bold leading-snug">Feedback &amp; Issues</h3>
+            <p className="text-[12px] truncate" style={{ color: "var(--ink-muted)" }}>
+              Report bugs or share ideas · boredimpala@gmail.com
+            </p>
+          </div>
+        </div>
+        <ArrowUpRight className="w-4 h-4 shrink-0" style={{ color: "var(--ink-subtle)" }} />
+      </button>
+
+      <div className="card p-5 space-y-2.5">
+        <div>
+          <h3 className="text-[14px] font-bold mb-1.5">About RailPulse · Beta 2</h3>
+          <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
+            Open-source (GPL-3.0), ad-free Indian Railways live tracker powered directly by NTES
+            live status and IRCTC&apos;s public online reservation charts. No account, no tracking,
+            no clutter.
+          </p>
+        </div>
+        <p
+          className="text-[11px] leading-relaxed pt-2 border-t"
+          style={{ borderColor: "var(--border)", color: "var(--ink-subtle)" }}
+        >
+          RailPulse is an independent open-source project and is not affiliated with Indian
+          Railways, IRCTC, or CRIS.
         </p>
       </div>
     </div>

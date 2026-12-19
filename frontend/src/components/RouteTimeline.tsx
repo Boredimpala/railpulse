@@ -10,14 +10,21 @@ import {
   getActiveStopIndex,
   toTitleCase,
 } from "@/lib/utils";
+import { CoachPositionStrip } from "./CoachPositionStrip";
 
 interface RouteTimelineProps {
   live: LiveTrainResponse | null;
   loading: boolean;
   onSelectStation: (station: LiveStation) => void;
+  onSelectCoach?: (coachCode: string) => void;
 }
 
-export function RouteTimeline({ live, loading, onSelectStation }: RouteTimelineProps) {
+export function RouteTimeline({
+  live,
+  loading,
+  onSelectStation,
+  onSelectCoach,
+}: RouteTimelineProps) {
   const [filter, setFilter] = useState<"all" | "upcoming">("all");
 
   if (loading && !live) {
@@ -50,6 +57,17 @@ export function RouteTimeline({ live, loading, onSelectStation }: RouteTimelineP
 
   return (
     <div className="space-y-3">
+      {/* Compact Coach Position Strip above Route Timeline */}
+      {live.coach_position && live.coach_position.length > 0 && (
+        <div className="card px-4 py-3 rounded-[22px]">
+          <CoachPositionStrip
+            coachOrder={live.coach_position}
+            onSelectCoach={onSelectCoach}
+            label="Coach Rake Order"
+          />
+        </div>
+      )}
+
       {/* Timeline Controls */}
       <div className="flex items-center justify-between px-1 pt-1">
         <div>

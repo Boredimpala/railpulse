@@ -3,6 +3,7 @@
 import {
   Armchair,
   History,
+  MessageSquare,
   Moon,
   Route,
   Share2,
@@ -20,12 +21,15 @@ import type {
   TrainSearchResult,
 } from "@/lib/types";
 import { formatShortDate, getIstDateOffset } from "@/lib/utils";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { HeroCard } from "./HeroCard";
 import { HistorySheet } from "./HistorySheet";
 import { RecentTrainsView } from "./RecentTrainsView";
 import { RouteTimeline } from "./RouteTimeline";
 import { SearchBar } from "./SearchBar";
 import { SeatsView } from "./SeatsView";
+import { ShareSheet } from "./ShareSheet";
+import { SplashScreen } from "./SplashScreen";
 
 const DEFAULT_TRAIN = "12625";
 const DEFAULT_COACH = "B3";
@@ -90,6 +94,8 @@ export function RailPulseApp() {
   const [liveRefreshing, setLiveRefreshing] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [historyStation, setHistoryStation] = useState<LiveStation | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -208,23 +214,8 @@ export function RailPulseApp() {
     }
   };
 
-  const handleShare = async () => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = url;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-      }
-      showToast(`Copied link for #${trainNo}`);
-    } catch {
-      showToast("Copy failed — copy URL from address bar");
-    }
+  const handleShare = () => {
+    setShareOpen(true);
   };
 
   const handleSelectTrain = (nextTrainNo: string, meta?: Partial<TrainSearchResult>) => {
@@ -261,6 +252,8 @@ export function RailPulseApp() {
 
   return (
     <>
+      <SplashScreen onShare={handleShare} />
+
       <div className="max-w-lg mx-auto px-4 pt-5 sm:pt-7">
         {/* Minimal Top Header */}
         <header className="flex items-center justify-between mb-5">
@@ -275,14 +268,14 @@ export function RailPulseApp() {
               <div className="flex items-center gap-2">
                 <h1 className="text-[16px] font-bold leading-none">RailPulse</h1>
                 <span
-                  className="mono text-[9.5px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full"
+                  className="mono text-[9.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full"
                   style={{
                     background: "var(--surface)",
                     border: "1px solid var(--border)",
-                    color: "var(--ink-muted)",
+                    color: "var(--accent)",
                   }}
                 >
-                  OSS
+                  Beta 2
                 </span>
               </div>
               <p className="text-[11.5px] mt-1" style={{ color: "var(--ink-muted)" }}>
@@ -294,10 +287,19 @@ export function RailPulseApp() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleShare}
-              title="Copy shareable link"
+              onClick={() => setFeedbackOpen(true)}
+              title="Send feedback or report issue"
               className="icon-btn w-9 h-9 rounded-full flex items-center justify-center"
-              aria-label="Copy shareable link"
+              aria-label="Send feedback or report issue"
+            >
+              <MessageSquare className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              title="Share RailPulse"
+              className="icon-btn w-9 h-9 rounded-full flex items-center justify-center"
+              aria-label="Share RailPulse"
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -371,6 +373,11 @@ export function RailPulseApp() {
                 live={live}
                 loading={liveLoading}
                 onSelectStation={(st) => setHistoryStation(st)}
+                onSelectCoach={(c) => {
+                  setCoach(c);
+                  setActiveNav("seats");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
               />
             </section>
           )}
@@ -397,6 +404,7 @@ export function RailPulseApp() {
                 activeTrainNo={trainNo}
                 recentTrains={recentTrains}
                 onPickTrain={(n) => handleSelectTrain(n)}
+                onOpenFeedback={() => setFeedbackOpen(true)}
               />
             </section>
           )}
@@ -442,6 +450,25 @@ export function RailPulseApp() {
         trainName={live?.train_name || ""}
         station={historyStation}
         onClose={() => setHistoryStation(null)}
+      />
+
+      {/* Slide-Over Feedback & Issue Report Sheet */}
+      <FeedbackSheet
+        open={feedbackOpen}
+        trainNo={trainNo}
+        trainName={live?.train_name || ""}
+        date={date}
+        onClose={() => setFeedbackOpen(false)}
+        onToast={showToast}
+      />
+
+      {/* Slide-Over Share Action Sheet (Live ETA / App Link) */}
+      <ShareSheet
+        open={shareOpen}
+        trainNo={trainNo}
+        live={live}
+        onClose={() => setShareOpen(false)}
+        onToast={showToast}
       />
 
       {/* Toast Notification */}

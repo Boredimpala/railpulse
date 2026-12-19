@@ -2,7 +2,7 @@
 
 import { Clock, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchStationHistory } from "@/lib/api";
+import { fetchStationHistory, isNativeApp } from "@/lib/api";
 import type { LiveStation, StationHistoryResponse } from "@/lib/types";
 import { extractClock, formatDayMonthOnly, formatFullDate, toTitleCase } from "@/lib/utils";
 
@@ -176,8 +176,9 @@ export function HistorySheet({ open, trainNo, trainName, station, onClose }: His
             </div>
             <h4 className="text-[14px] font-bold">No logged arrivals yet</h4>
             <p className="text-[12px] mt-1 leading-relaxed" style={{ color: "var(--ink-muted)" }}>
-              RailPulse automatically logs actual arrivals into SQLite whenever you track a train
-              that has already passed this station. Check back after the train arrives here!
+              {isNativeApp()
+                ? "No past arrival logs were returned by NTES for the last 5 days for this station."
+                : "RailPulse automatically logs actual arrivals into SQLite whenever you track a train that has already passed this station. Check back after the train arrives here!"}
             </p>
           </div>
         ) : (
@@ -192,7 +193,7 @@ export function HistorySheet({ open, trainNo, trainName, station, onClose }: His
                   className="mono text-[10px] uppercase tracking-wider"
                   style={{ color: "var(--ink-subtle)" }}
                 >
-                  SQLite Log
+                  {isNativeApp() ? "NTES 5-Day" : "SQLite Log"}
                 </span>
               </div>
               <div className="flex items-end justify-between gap-1.5 h-24 pt-2 overflow-x-auto no-scrollbar">

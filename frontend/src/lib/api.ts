@@ -1,3 +1,11 @@
+import { Capacitor } from "@capacitor/core";
+import {
+  directFetchLiveTrain,
+  directFetchSeatChart,
+  directFetchStationHistory,
+  directSearchTrains,
+  loadLiveFromStorage,
+} from "./directRailClient";
 import type {
   LiveTrainResponse,
   SearchResponse,
@@ -6,8 +14,18 @@ import type {
 } from "./types";
 
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://localhost:8000"
 ).replace(/\/$/, "");
+
+export function isNativeApp(): boolean {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -59,21 +77,52 @@ async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export function searchTrains(query: string, signal?: AbortSignal): Promise<SearchResponse> {
+  if (isNativeApp()) {
+    return directSearchTrains(query);
+  }
   return requestJson<SearchResponse>(
     `/api/trains/search?q=${encodeURIComponent(query.trim())}&limit=12`,
     signal
   );
 }
 
-export function fetchLiveTrain(
+export async function fetchLiveTrain(
   trainNo: string,
   date: string,
   signal?: AbortSignal
 ): Promise<LiveTrainResponse> {
-  return requestJson<LiveTrainResponse>(
-    `/api/trains/${encodeURIComponent(trainNo)}/live?date=${encodeURIComponent(date)}`,
-    signal
-  );
+  if (isNativeApp()) {
+    return directFetchLiveTrain(trainNo, date);
+  }
+  try {
+    const live = await requestJson<LiveTrainResponse>(
+      `/api/trains/${encodeURIComponent(trainNo)}/live?date=${encodeURIComponent(date)}`,
+      signal
+    );
+    const enriched = { ...live, offline: false, synced_at: Date.now() };
+    try {
+      localStorage.setItem(
+        `railpulse_live_cache:${enriched.train_no}:${enriched.run_date}`,
+        JSON.stringify({ savedAt: enriched.synced_at, data: enriched })
+      );
+    } catch {
+      // ignore quota errors
+    }
+    return enriched;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    const cached = loadLiveFromStorage(trainNo, date);
+    if (cached) {
+      return {
+        ...cached.data,
+        cached: true,
+        offline: true,
+        synced_at: cached.savedAt,
+        cache_ttl_remaining: 0,
+      };
+    }
+    throw err;
+  }
 }
 
 export function fetchStationHistory(
@@ -81,6 +130,9 @@ export function fetchStationHistory(
   stationCode: string,
   signal?: AbortSignal
 ): Promise<StationHistoryResponse> {
+  if (isNativeApp()) {
+    return directFetchStationHistory(trainNo, stationCode);
+  }
   return requestJson<StationHistoryResponse>(
     `/api/trains/${encodeURIComponent(trainNo)}/history/${encodeURIComponent(stationCode)}`,
     signal
@@ -93,6 +145,9 @@ export function fetchSeatChart(
   coach?: string | null,
   signal?: AbortSignal
 ): Promise<SeatChartResponse> {
+  if (isNativeApp()) {
+    return directFetchSeatChart(trainNo, date, coach);
+  }
   const params = new URLSearchParams({ date });
   if (coach) params.set("coach", coach);
   return requestJson<SeatChartResponse>(

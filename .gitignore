@@ -19,7 +19,9 @@ android/build/
 frontend/android/build/
 frontend/android/app/build/
 frontend/android/.gradle/
+local.properties
 frontend/android/local.properties
+keystore.properties
 frontend/android/capacitor-cordova-android-plugins/build/
 *.apk
 *.aab
@@ -27,9 +29,8 @@ frontend/android/capacitor-cordova-android-plugins/build/
 *.jks
 
 # Environment files (keep .env.example)
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 
 # OS / Editor
 .DS_Store

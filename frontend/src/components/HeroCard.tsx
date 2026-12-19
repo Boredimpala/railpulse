@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Armchair, Navigation, RefreshCw } from "lucide-react";
+import { AlertTriangle, Armchair, Navigation, RefreshCw, WifiOff } from "lucide-react";
 import type { LiveTrainResponse } from "@/lib/types";
 import {
   computeHaltMinutes,
@@ -210,6 +210,21 @@ export function HeroCard({
             <span>{updatedLabel}</span>
           </button>
         </div>
+
+        {live.offline && (
+          <div className="mt-3.5 px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-[11.5px] text-white/90 inline-flex items-center gap-2">
+            <WifiOff className="w-3.5 h-3.5 text-[#FF6B35] shrink-0" />
+            <span>
+              Offline · last synced{" "}
+              {live.synced_at
+                ? (() => {
+                    const mins = Math.max(0, Math.round((Date.now() - live.synced_at) / 60_000));
+                    return mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : `${Math.round(mins / 60)}h ago`;
+                  })()
+                : "earlier"}
+            </span>
+          </div>
+        )}
 
         {live.alert_msg && (
           <div className="mt-3.5 px-3 py-2 rounded-xl bg-[#FF5B22]/15 border border-[#FF5B22]/30 text-[11.5px] text-white/95">
